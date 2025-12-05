@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Календарь пассажиров - Встречающий</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+      .calendar-container {
+        background: #fff;
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 24px;
+        box-shadow: 0 10px 40px rgb(15 15 15 / 6%);
+      }
+      .calendar-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .calendar-nav-btn {
+        background: #f6f7fb;
+        border: none;
+        border-radius: 8px;
+        padding: 8px 16px;
+        cursor: pointer;
+        font-size: 18px;
+        color: #5b7cfa;
+        font-weight: 600;
+      }
+      .calendar-nav-btn:hover {
+        background: #eceff6;
+      }
+      .calendar-month {
+        font-size: 20px;
+        font-weight: 600;
+        color: #222;
+      }
+      .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 8px;
+      }
+      .calendar-day-header {
+        text-align: center;
+        font-size: 12px;
+        font-weight: 600;
+        color: #6b728e;
+        padding: 8px 0;
+      }
+      .calendar-day {
+        aspect-ratio: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: all 0.2s;
+        border: 2px solid transparent;
+      }
+      .calendar-day.other-month {
+        color: #d7dbe7;
+      }
+      .calendar-day.today {
+        background: #e0e7ff;
+        color: #5b7cfa;
+        font-weight: 600;
+      }
+      .calendar-day.has-passengers {
+        background: #d1fae5;
+        color: #059669;
+        font-weight: 600;
+      }
+      .calendar-day.has-passengers.selected {
+        background: #10b981;
+        color: #fff;
+      }
+      .calendar-day.selected {
+        background: #5b7cfa;
+        color: #fff;
+        font-weight: 600;
+      }
+      .calendar-day:hover:not(.other-month) {
+        background: #eceff6;
+      }
+      .passengers-list {
+        display: none;
+      }
+      .passengers-list.active {
+        display: block;
+      }
+      .passenger-item {
+        background: #fff;
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        cursor: pointer;
+        transition: all 0.2s;
+        border-left: 4px solid #5b7cfa;
+      }
+      .passenger-item:hover {
+        transform: translateX(4px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      }
+      .passenger-item-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .passenger-item-name {
+        font-size: 16px;
+        font-weight: 600;
+        color: #222;
+      }
+      .passenger-item-time {
+        font-size: 14px;
+        color: #6b728e;
+      }
+      .passenger-item-transport {
+        font-size: 14px;
+        color: #6b728e;
+      }
+      .passenger-detail-modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 1000;
+        overflow-y: auto;
+        padding: 20px;
+      }
+      .passenger-detail-modal.active {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .passenger-detail-card {
+        background: #fff;
+        border-radius: 16px;
+        padding: 24px;
+        max-width: 500px;
+        width: 100%;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      }
+      .passenger-detail-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .passenger-detail-title {
+        font-size: 24px;
+        font-weight: 600;
+        color: #222;
+      }
+      .close-btn {
+        background: #f6f7fb;
+        border: none;
+        border-radius: 8px;
+        width: 36px;
+        height: 36px;
+        cursor: pointer;
+        font-size: 20px;
+        color: #6b728e;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .close-btn:hover {
+        background: #eceff6;
+      }
+      .ticket-preview {
+        width: 100%;
+        border-radius: 12px;
+        margin: 16px 0;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+      }
+      .detail-info {
+        margin-bottom: 16px;
+      }
+      .detail-label {
+        font-size: 12px;
+        color: #6b728e;
+        font-weight: 600;
+        margin-bottom: 4px;
+      }
+      .detail-value {
+        font-size: 16px;
+        color: #222;
+      }
+      .download-btn {
+        width: 100%;
+        padding: 14px;
+        background-color: #5b7cfa;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-top: 16px;
+      }
+      .download-btn:hover {
+        background-color: #4a6aeb;
+      }
+      .mark-met-btn {
+        width: 100%;
+        padding: 14px;
+        background-color: #10b981;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-top: 12px;
+      }
+      .mark-met-btn:hover {
+        background-color: #059669;
+      }
+      .mark-met-btn:disabled {
+        background-color: #9ca3af;
+        cursor: not-allowed;
+      }
+      .empty-state {
+        text-align: center;
+        padding: 40px 20px;
+        color: #6b728e;
+      }
+      .empty-state-icon {
+        font-size: 48px;
+        margin-bottom: 16px;
+      }
+      .loading {
+        text-align: center;
+        padding: 40px;
+        color: #6b728e;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Календарь пассажиров</h1>
+      </header>
+
+      <div id="result" class="result" hidden></div>
+      
+      <div class="calendar-container">
+        <div class="calendar-header">
+          <button class="calendar-nav-btn" onclick="changeMonth(-1)">‹</button>
+          <div class="calendar-month" id="calendarMonth"></div>
+          <button class="calendar-nav-btn" onclick="changeMonth(1)">›</button>
+        </div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+      </div>
+
+      <div id="passengersList" class="passengers-list">
+        <h2 style="margin-bottom: 16px;" id="selectedDateTitle"></h2>
+        <div id="passengersListContent"></div>
+      </div>
+    </div>
+
+    <div class="passenger-detail-modal" id="detailModal" onclick="closeModal(event)">
+      <div class="passenger-detail-card" onclick="event.stopPropagation()">
+        <div class="passenger-detail-header">
+          <div class="passenger-detail-title" id="detailName"></div>
+          <button class="close-btn" onclick="closeDetailModal()">×</button>
+        </div>
+        <div id="detailContent"></div>
+      </div>
+    </div>
+
+    <script>
+      const tg = window.Telegram?.WebApp;
+      const resultBox = document.getElementById("result");
+      let currentDate = new Date();
+      let allPassengers = [];
+      let selectedDate = null;
+      let currentPassenger = null;
+
+      const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+      const months = [
+        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+      ];
+
+      function showResult(message, isError = false) {
+        resultBox.textContent = message;
+        if (isError) {
+          resultBox.classList.add("error");
+        } else {
+          resultBox.classList.remove("error");
+        }
+        resultBox.hidden = false;
+        setTimeout(() => {
+          resultBox.hidden = true;
+        }, 3000);
+      }
+
+      function formatDate(dateStr) {
+        const date = new Date(dateStr);
+        return date.toLocaleDateString("ru-RU", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        });
+      }
+
+      function formatTransport(transport) {
+        if (transport.type === "plane") {
+          return `✈️ Самолёт, рейс ${transport.flight_number}`;
+        } else if (transport.type === "train") {
+          return `🚂 Поезд №${transport.train_number}, вагон ${transport.carriage_number}`;
+        }
+        return "";
+      }
+
+      function getDatesWithPassengers() {
+        const dates = new Set();
+        allPassengers.forEach(p => {
+          dates.add(p.arrival_date);
+        });
+        return dates;
+      }
+
+      function renderCalendar() {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        
+        document.getElementById("calendarMonth").textContent = 
+          `${months[month]} ${year}`;
+
+        const firstDay = new Date(year, month, 1);
+        const lastDay = new Date(year, month + 1, 0);
+        const startDate = new Date(firstDay);
+        startDate.setDate(startDate.getDate() - (firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1));
+
+        const datesWithPassengers = getDatesWithPassengers();
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        let html = weekDays.map(day => 
+          `<div class="calendar-day-header">${day}</div>`
+        ).join("");
+
+        const current = new Date(startDate);
+        for (let i = 0; i < 42; i++) {
+          // Форматируем дату в локальном времени, чтобы избежать проблем с часовыми поясами
+          const year = current.getFullYear();
+          const monthNum = current.getMonth() + 1;
+          const day = current.getDate();
+          const dateStr = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          
+          const isOtherMonth = current.getMonth() !== month;
+          
+          // Сравниваем сегодняшнюю дату в локальном времени
+          const todayYear = today.getFullYear();
+          const todayMonth = today.getMonth() + 1;
+          const todayDay = today.getDate();
+          const todayStr = `${todayYear}-${String(todayMonth).padStart(2, '0')}-${String(todayDay).padStart(2, '0')}`;
+          const isToday = dateStr === todayStr;
+          
+          const hasPassengers = datesWithPassengers.has(dateStr);
+          const isSelected = selectedDate === dateStr;
+
+          let classes = "calendar-day";
+          if (isOtherMonth) classes += " other-month";
+          if (isToday) classes += " today";
+          if (hasPassengers) classes += " has-passengers";
+          if (isSelected) classes += " selected";
+
+          html += `<div class="${classes}" data-date="${dateStr}" onclick="selectDate('${dateStr}')">${current.getDate()}</div>`;
+          
+          current.setDate(current.getDate() + 1);
+        }
+
+        document.getElementById("calendarGrid").innerHTML = html;
+      }
+
+      function changeMonth(delta) {
+        currentDate.setMonth(currentDate.getMonth() + delta);
+        renderCalendar();
+      }
+
+      function selectDate(dateStr) {
+        selectedDate = dateStr;
+        renderCalendar();
+        showPassengersForDate(dateStr);
+      }
+
+      function showPassengersForDate(dateStr) {
+        const passengers = allPassengers.filter(p => p.arrival_date === dateStr);
+        const passengersList = document.getElementById("passengersList");
+        const passengersListContent = document.getElementById("passengersListContent");
+        const selectedDateTitle = document.getElementById("selectedDateTitle");
+
+        if (passengers.length === 0) {
+          passengersListContent.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📅</div><p>На эту дату нет пассажиров</p></div>';
+        } else {
+          selectedDateTitle.textContent = `Пассажиры на ${formatDate(dateStr)}`;
+          passengersListContent.innerHTML = passengers
+            .sort((a, b) => a.arrival_time.localeCompare(b.arrival_time))
+            .map(p => `
+              <div class="passenger-item" onclick="showPassengerDetail(${p.id})">
+                <div class="passenger-item-header">
+                  <div class="passenger-item-name">${p.full_name}</div>
+                  <div class="passenger-item-time">${p.arrival_time}</div>
+                </div>
+                <div class="passenger-item-transport">${formatTransport(p.transport)}</div>
+              </div>
+            `).join("");
+        }
+        
+        passengersList.classList.add("active");
+        passengersList.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      function showPassengerDetail(passengerId) {
+        const passenger = allPassengers.find(p => p.id === passengerId);
+        if (!passenger) return;
+
+        currentPassenger = passenger;
+        document.getElementById("detailName").textContent = passenger.full_name;
+        
+        const detailContent = document.getElementById("detailContent");
+        detailContent.innerHTML = `
+          <div class="detail-info">
+            <div class="detail-label">ФИО</div>
+            <div class="detail-value">${passenger.full_name}</div>
+          </div>
+          <div class="detail-info">
+            <div class="detail-label">Транспорт</div>
+            <div class="detail-value">${formatTransport(passenger.transport)}</div>
+          </div>
+          <div class="detail-info">
+            <div class="detail-label">Дата прибытия</div>
+            <div class="detail-value">${formatDate(passenger.arrival_date)}</div>
+          </div>
+          <div class="detail-info">
+            <div class="detail-label">Время прибытия</div>
+            <div class="detail-value">${passenger.arrival_time}</div>
+          </div>
+          ${passenger.manager_username ? `
+          <div class="detail-info">
+            <div class="detail-label">Менеджер</div>
+            <div class="detail-value">@${passenger.manager_username}</div>
+          </div>
+          ` : ""}
+          <div class="detail-info">
+            <div class="detail-label">Билет</div>
+            <img src="${passenger.ticket_url}" alt="Билет" class="ticket-preview" />
+          </div>
+          <button class="download-btn" onclick="sendTicketViaTelegram(${passenger.id})" id="send-ticket-btn-${passenger.id}">
+            📥 Получить билет в Telegram
+          </button>
+          <button class="mark-met-btn" onclick="markAsMet(${passenger.id})" id="detail-btn-${passenger.id}">
+            ✅ Отметить как встреченного
+          </button>
+        `;
+
+        document.getElementById("detailModal").classList.add("active");
+      }
+
+      function closeDetailModal() {
+        document.getElementById("detailModal").classList.remove("active");
+      }
+
+      function closeModal(event) {
+        if (event.target.id === "detailModal") {
+          closeDetailModal();
+        }
+      }
+
+      async function sendTicketViaTelegram(passengerId) {
+        if (!tg) {
+          showResult("❌ Откройте приложение через Telegram бота", true);
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        const btn = document.getElementById(`send-ticket-btn-${passengerId}`);
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Отправка...";
+        }
+
+        try {
+          const response = await fetch(`/api/passengers/${passengerId}/send-ticket?telegram_id=${user.id}`, {
+            method: "POST",
+          });
+
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось отправить билет");
+          }
+
+          const result = await response.json();
+          showResult("✅ " + (result.message || "Билет отправляется. Вы получите его в Telegram в течение нескольких минут."));
+          
+          // Возвращаем кнопку в нормальное состояние
+          // Файл отправляется в фоне, пользователь получит его в Telegram
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "📥 Получить билет в Telegram";
+            // Можно добавить небольшую задержку перед повторным использованием
+            setTimeout(() => {
+              if (btn) {
+                btn.style.opacity = "1";
+              }
+            }, 2000);
+          }
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "📥 Получить билет в Telegram";
+          }
+        }
+      }
+
+      async function loadPassengers() {
+        if (!tg) {
+          document.getElementById("passengersListContent").innerHTML = 
+            '<div class="empty-state"><div class="empty-state-icon">⚠️</div><p>Откройте приложение через Telegram бота</p></div>';
+          return;
+        }
+
+        tg.ready();
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          document.getElementById("passengersListContent").innerHTML = 
+            '<div class="empty-state"><div class="empty-state-icon">⚠️</div><p>Не удалось определить пользователя</p></div>';
+          return;
+        }
+
+        try {
+          const response = await fetch(`/api/passengers/for-greeter?telegram_id=${user.id}`);
+          
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось загрузить список пассажиров");
+          }
+
+          allPassengers = await response.json();
+          renderCalendar();
+        } catch (error) {
+          document.getElementById("passengersListContent").innerHTML = 
+            `<div class="empty-state"><div class="empty-state-icon">❌</div><p>Ошибка: ${error.message}</p></div>`;
+        }
+      }
+
+      async function markAsMet(passengerId) {
+        if (!tg) {
+          showResult("❌ Откройте приложение через Telegram бота", true);
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        const btn = document.getElementById(`detail-btn-${passengerId}`);
+        btn.disabled = true;
+        btn.textContent = "Отправка...";
+
+        try {
+          const response = await fetch(`/api/passengers/${passengerId}/mark-met?telegram_id=${user.id}`, {
+            method: "PATCH",
+          });
+
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось отметить пассажира");
+          }
+
+          // Удаляем пассажира из списка
+          allPassengers = allPassengers.filter(p => p.id !== passengerId);
+          
+          // Обновляем календарь и список
+          renderCalendar();
+          if (selectedDate) {
+            showPassengersForDate(selectedDate);
+          }
+          
+          closeDetailModal();
+          showResult("✅ Пассажир отмечен как встреченный");
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+          btn.disabled = false;
+          btn.textContent = "✅ Отметить как встреченного";
+        }
+      }
+
+      // Загружаем список при загрузке страницы
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", loadPassengers);
+      } else {
+        loadPassengers();
+      }
+    </script>
+  </body>
+</html>

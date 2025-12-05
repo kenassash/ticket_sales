@@ -1,0 +1,1069 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Админ-панель</title>
+    <link rel="stylesheet" href="/static/styles.css?v=3" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+      .tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 24px;
+        border-bottom: 2px solid #eceff6;
+      }
+      .tab {
+        padding: 12px 24px;
+        background: none;
+        border: none;
+        border-bottom: 3px solid transparent;
+        cursor: pointer;
+        font-size: 16px;
+        font-weight: 600;
+        color: #6b728e;
+        transition: all 0.2s;
+      }
+      .tab:hover {
+        color: #5b7cfa;
+      }
+      .tab.active {
+        color: #5b7cfa;
+        border-bottom-color: #5b7cfa;
+      }
+      .tab-content {
+        display: none;
+      }
+      .tab-content.active {
+        display: block;
+      }
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+      .stat-card {
+        background: #fff;
+        border-radius: 12px;
+        padding: 20px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+      }
+      .stat-value {
+        font-size: 32px;
+        font-weight: 700;
+        color: #5b7cfa;
+        margin-bottom: 8px;
+      }
+      .stat-label {
+        font-size: 14px;
+        color: #6b728e;
+      }
+      .user-card, .passenger-card {
+        background: #fff;
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .user-info, .passenger-info {
+        flex: 1;
+      }
+      .user-name {
+        font-weight: 600;
+        font-size: 16px;
+        color: #222;
+        margin-bottom: 4px;
+      }
+      .user-details {
+        font-size: 14px;
+        color: #6b728e;
+      }
+      .role-badge {
+        display: inline-block;
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+        margin-right: 8px;
+      }
+      .role-guest { background: #f3f4f6; color: #4b5563; }
+      .role-manager { background: #dbeafe; color: #1e40af; }
+      .role-greeter { background: #d1fae5; color: #065f46; }
+      .role-admin { background: #fef3c7; color: #92400e; }
+      .role-owner { background: #fce7f3; color: #9f1239; }
+      .delete-btn {
+        padding: 8px 16px;
+        background: #ef4444;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-left: 8px;
+      }
+      .delete-btn:hover {
+        background: #dc2626;
+      }
+      .role-select {
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid #d7dbe7;
+        font-size: 14px;
+      }
+      .save-btn {
+        padding: 8px 16px;
+        background: #10b981;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .save-btn:hover {
+        background: #059669;
+      }
+      .passenger-status {
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .status-met { background: #d1fae5; color: #065f46; }
+      .status-not-met { background: #fee2e2; color: #991b1b; }
+      .loading {
+        text-align: center;
+        padding: 40px;
+        color: #6b728e;
+      }
+      .empty-state {
+        text-align: center;
+        padding: 40px 20px;
+        color: #6b728e;
+      }
+      .edit-modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 1000;
+        overflow-y: auto;
+      }
+      .edit-modal.active {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+      .edit-modal-content {
+        background: #fff;
+        border-radius: 16px;
+        padding: 24px;
+        max-width: 600px;
+        width: 100%;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      }
+      .edit-modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .edit-modal-title {
+        font-size: 24px;
+        font-weight: 600;
+        color: #222;
+      }
+      .edit-form-group {
+        margin-bottom: 16px;
+      }
+      .edit-form-label {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        color: #6b728e;
+        margin-bottom: 6px;
+      }
+      .edit-form-input, .edit-form-select {
+        width: 100%;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #d7dbe7;
+        font-size: 14px;
+        box-sizing: border-box;
+      }
+      .edit-form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Админ-панель</h1>
+      </header>
+
+      <div id="result" class="result" hidden></div>
+
+      <div class="tabs">
+        <button class="tab active" onclick="switchTab('stats')">📊 Статистика</button>
+        <button class="tab" onclick="switchTab('users')">👥 Пользователи</button>
+        <button class="tab" onclick="switchTab('passengers')">🎫 Пассажиры</button>
+        <button class="tab" onclick="switchTab('print-form')">📄 Печатная форма</button>
+      </div>
+
+      <div id="stats-tab" class="tab-content active">
+        <div style="background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);">
+          <label style="display: block; font-size: 14px; font-weight: 600; color: #6b728e; margin-bottom: 8px;">Период</label>
+          <select id="statsPeriod" onchange="loadStatistics()" 
+                  style="width: 100%; max-width: 300px; padding: 8px; border-radius: 8px; border: 1px solid #d7dbe7; font-size: 14px;">
+            <option value="all">За всё время</option>
+            <option value="day">За сегодня</option>
+            <option value="week">За неделю</option>
+            <option value="month">За месяц</option>
+            <option value="year">За год</option>
+          </select>
+        </div>
+        <div id="statsContent" class="loading">Загрузка статистики...</div>
+      </div>
+
+      <div id="users-tab" class="tab-content">
+        <div id="usersContent" class="loading">Загрузка пользователей...</div>
+      </div>
+
+      <div id="passengers-tab" class="tab-content">
+        <div style="background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 12px;">
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 600; color: #6b728e; margin-bottom: 4px;">Поиск по ФИО</label>
+              <input type="text" id="passengerSearch" placeholder="Фамилия, имя..." 
+                     style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d7dbe7; font-size: 14px;"
+                     onkeyup="debounceLoadPassengers()" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 600; color: #6b728e; margin-bottom: 4px;">Статус</label>
+              <select id="passengerFilter" onchange="loadPassengers()" 
+                      style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d7dbe7; font-size: 14px;">
+                <option value="">Все</option>
+                <option value="false">Не встреченные</option>
+                <option value="true">Встреченные</option>
+              </select>
+            </div>
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 600; color: #6b728e; margin-bottom: 4px;">Транспорт</label>
+              <select id="passengerTransport" onchange="loadPassengers()" 
+                      style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d7dbe7; font-size: 14px;">
+                <option value="">Все</option>
+                <option value="plane">Самолёт</option>
+                <option value="train">Поезд</option>
+              </select>
+            </div>
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 600; color: #6b728e; margin-bottom: 4px;">Дата от</label>
+              <input type="date" id="passengerDateFrom" onchange="loadPassengers()" 
+                     style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d7dbe7; font-size: 14px;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 600; color: #6b728e; margin-bottom: 4px;">Дата до</label>
+              <input type="date" id="passengerDateTo" onchange="loadPassengers()" 
+                     style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d7dbe7; font-size: 14px;" />
+            </div>
+            <div>
+              <label style="display: block; font-size: 12px; font-weight: 600; color: #6b728e; margin-bottom: 4px;">Менеджер</label>
+              <select id="passengerManager" onchange="loadPassengers()" 
+                      style="width: 100%; padding: 8px; border-radius: 8px; border: 1px solid #d7dbe7; font-size: 14px;">
+                <option value="">Все</option>
+              </select>
+            </div>
+          </div>
+          <button onclick="clearFilters()" style="padding: 8px 16px; background: #f3f4f6; color: #4b5563; border: none; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer;">
+            Очистить фильтры
+          </button>
+        </div>
+        <div id="passengersContent" class="loading">Загрузка пассажиров...</div>
+      </div>
+
+      <!-- Модальное окно редактирования пассажира -->
+      <div id="editPassengerModal" class="edit-modal" onclick="if(event.target.id === 'editPassengerModal') closeEditModal()">
+        <div class="edit-modal-content" onclick="event.stopPropagation()">
+          <div class="edit-modal-header">
+            <h2 class="edit-modal-title">Редактировать пассажира</h2>
+            <button onclick="closeEditModal()" style="background: #f3f4f6; border: none; border-radius: 8px; padding: 8px; cursor: pointer; font-size: 20px;">✕</button>
+          </div>
+          <form id="editPassengerForm" onsubmit="return false;">
+            <div class="edit-form-group">
+              <label class="edit-form-label">Фамилия *</label>
+              <input type="text" id="editLastName" class="edit-form-input" required />
+            </div>
+            <div class="edit-form-group">
+              <label class="edit-form-label">Имя *</label>
+              <input type="text" id="editFirstName" class="edit-form-input" required />
+            </div>
+            <div class="edit-form-group">
+              <label class="edit-form-label">Отчество</label>
+              <input type="text" id="editPatronymic" class="edit-form-input" />
+            </div>
+            <div class="edit-form-group">
+              <label class="edit-form-label">Тип транспорта *</label>
+              <select id="editTransportType" class="edit-form-select" required onchange="toggleEditTransportFields()">
+                <option value="plane">Самолёт</option>
+                <option value="train">Поезд</option>
+              </select>
+            </div>
+            <div class="edit-form-group" id="editFlightNumberGroup">
+              <label class="edit-form-label">Номер рейса *</label>
+              <input type="text" id="editFlightNumber" class="edit-form-input" />
+            </div>
+            <div class="edit-form-group" id="editTrainNumberGroup" style="display: none;">
+              <label class="edit-form-label">Номер поезда *</label>
+              <input type="text" id="editTrainNumber" class="edit-form-input" />
+            </div>
+            <div class="edit-form-group" id="editCarriageNumberGroup" style="display: none;">
+              <label class="edit-form-label">Номер вагона *</label>
+              <input type="text" id="editCarriageNumber" class="edit-form-input" />
+            </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Дата выезда/вылета *</label>
+            <input type="date" id="editDepartureDate" class="edit-form-input" required />
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Дата прибытия *</label>
+            <input type="date" id="editArrivalDate" class="edit-form-input" required />
+          </div>
+            <div class="edit-form-group">
+              <label class="edit-form-label">Время прибытия *</label>
+              <input type="time" id="editArrivalTime" class="edit-form-input" required />
+            </div>
+            <div class="edit-form-group">
+              <label class="edit-form-label">Билет (PNG/JPG)</label>
+              <input type="file" id="editTicketFile" class="edit-form-input" accept="image/png,image/jpeg" />
+              <small style="color: #6b728e; font-size: 12px;">Оставьте пустым, если не нужно менять билет</small>
+              <button type="button" onclick="sendTicketViaTelegram()" class="save-btn" id="sendTicketBtn" style="margin-top: 12px; min-width: auto;">
+                📥 Получить билет в Telegram
+              </button>
+            </div>
+            <div class="edit-form-group">
+              <label class="edit-form-label">Статус встречи</label>
+              <select id="editIsMet" class="edit-form-select">
+                <option value="false">Не встречен</option>
+                <option value="true">Встречен</option>
+              </select>
+            </div>
+            <div style="display: flex; gap: 12px; margin-top: 24px;">
+              <button type="button" onclick="savePassengerEdit()" class="save-btn" id="saveEditBtn" style="flex: 1;">
+                💾 Сохранить
+              </button>
+              <button type="button" onclick="closeEditModal()" style="flex: 1; padding: 12px; background: #f3f4f6; color: #4b5563; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer;">
+                Отмена
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div id="print-form-tab" class="tab-content">
+        <div style="background: #fff; border-radius: 12px; padding: 24px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);">
+          <h2 style="margin-top: 0; margin-bottom: 20px; color: #222; font-size: 24px;">Формирование печатной формы</h2>
+          <p style="color: #6b728e; margin-bottom: 24px; font-size: 14px;">
+            Выберите дату прибытия пассажиров. Будет сформирован документ Word (DOCX) со списком всех пассажиров на эту дату.
+            Документ будет отправлен вам в чат с ботом.
+          </p>
+          <div style="display: flex; gap: 16px; align-items: end; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 200px;">
+              <label style="display: block; font-size: 14px; font-weight: 600; color: #6b728e; margin-bottom: 8px;">Дата прибытия *</label>
+              <input type="date" id="printFormDate" 
+                     style="width: 100%; padding: 12px; border-radius: 8px; border: 1px solid #d7dbe7; font-size: 16px;" />
+            </div>
+            <button onclick="generatePrintForm()" class="save-btn" id="generatePrintFormBtn" style="min-width: 200px; padding: 12px 24px; font-size: 16px;">
+              📄 Сформировать ПФ
+            </button>
+          </div>
+          <div id="printFormInfo" style="margin-top: 20px; padding: 16px; background: #f3f4f6; border-radius: 8px; display: none;">
+            <div style="font-weight: 600; color: #222; margin-bottom: 8px;">Информация:</div>
+            <div id="printFormInfoText" style="color: #6b728e; font-size: 14px;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const tg = window.Telegram?.WebApp;
+      const resultBox = document.getElementById("result");
+
+      function showResult(message, isError = false) {
+        resultBox.textContent = message;
+        if (isError) {
+          resultBox.classList.add("error");
+        } else {
+          resultBox.classList.remove("error");
+        }
+        resultBox.hidden = false;
+        setTimeout(() => {
+          resultBox.hidden = true;
+        }, 3000);
+      }
+
+      function switchTab(tabName) {
+        // Убираем активный класс со всех вкладок
+        document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+        
+        // Активируем выбранную вкладку
+        event.target.classList.add('active');
+        document.getElementById(tabName + '-tab').classList.add('active');
+        
+        // Загружаем данные для вкладки
+        if (tabName === 'stats') {
+          loadStatistics();
+        } else if (tabName === 'users') {
+          loadUsers();
+        } else if (tabName === 'passengers') {
+          loadPassengers();
+        } else if (tabName === 'print-form') {
+          // Вкладка печатной формы не требует загрузки данных
+        }
+      }
+
+      function formatDate(dateStr) {
+        const date = new Date(dateStr);
+        return date.toLocaleDateString("ru-RU", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        });
+      }
+
+      function formatRole(role) {
+        const roles = {
+          'guest': 'Гость',
+          'manager': 'Менеджер',
+          'greeter': 'Встречающий',
+          'admin': 'Администратор',
+          'owner': 'Владелец',
+        };
+        return roles[role] || role;
+      }
+
+      function getRoleClass(role) {
+        return 'role-' + role;
+      }
+
+      async function loadStatistics() {
+        if (!tg) {
+          document.getElementById("statsContent").innerHTML = 
+            '<div class="empty-state">Откройте приложение через Telegram бота</div>';
+          return;
+        }
+
+        tg.ready();
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          document.getElementById("statsContent").innerHTML = 
+            '<div class="empty-state">Не удалось определить пользователя</div>';
+          return;
+        }
+
+        const period = document.getElementById("statsPeriod")?.value || "all";
+        const url = `/api/admin/statistics?telegram_id=${user.id}&period=${period}`;
+
+        try {
+          const response = await fetch(url);
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось загрузить статистику");
+          }
+
+          const stats = await response.json();
+          
+          // Определяем название периода для отображения
+          const periodNames = {
+            'all': 'За всё время',
+            'day': 'За сегодня',
+            'week': 'За неделю',
+            'month': 'За месяц',
+            'year': 'За год'
+          };
+          const periodName = periodNames[period] || 'За всё время';
+          
+          document.getElementById("statsContent").innerHTML = `
+            <div style="margin-bottom: 16px; color: #6b728e; font-size: 14px; font-weight: 600;">
+              ${periodName}
+            </div>
+            <div class="stats-grid">
+              <div class="stat-card">
+                <div class="stat-value">${stats.passengers.total}</div>
+                <div class="stat-label">Всего пассажиров</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-value">${stats.passengers.met}</div>
+                <div class="stat-label">Встречено</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-value">${stats.passengers.not_met}</div>
+                <div class="stat-label">Не встречено</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-value">${stats.passengers.by_transport.plane}</div>
+                <div class="stat-label">Самолётов</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-value">${stats.passengers.by_transport.train}</div>
+                <div class="stat-label">Поездов</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-value">${stats.users.total}</div>
+                <div class="stat-label">Всего пользователей</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-value">${stats.users.managers}</div>
+                <div class="stat-label">Менеджеров</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-value">${stats.users.greeters}</div>
+                <div class="stat-label">Встречающих</div>
+              </div>
+            </div>
+            ${stats.managers_stats && stats.managers_stats.length > 0 ? `
+              <div style="margin-top: 24px;">
+                <h3 style="margin-bottom: 16px; color: #222; font-size: 18px;">Статистика по менеджерам</h3>
+                <div style="display: grid; gap: 12px;">
+                  ${stats.managers_stats.map(m => `
+                    <div style="background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); display: flex; justify-content: space-between; align-items: center;">
+                      <div>
+                        <div style="font-weight: 600; font-size: 16px; color: #222; margin-bottom: 4px;">${m.username}</div>
+                        <div style="font-size: 14px; color: #6b728e;">ID: ${m.telegram_id}</div>
+                      </div>
+                      <div style="font-size: 24px; font-weight: 700; color: #5b7cfa;">${m.count}</div>
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            ` : ""}
+          `;
+        } catch (error) {
+          document.getElementById("statsContent").innerHTML = 
+            `<div class="empty-state">Ошибка: ${error.message}</div>`;
+        }
+      }
+
+      async function loadUsers() {
+        if (!tg) {
+          document.getElementById("usersContent").innerHTML = 
+            '<div class="empty-state">Откройте приложение через Telegram бота</div>';
+          return;
+        }
+
+        tg.ready();
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          document.getElementById("usersContent").innerHTML = 
+            '<div class="empty-state">Не удалось определить пользователя</div>';
+          return;
+        }
+
+        try {
+          const response = await fetch(`/api/admin/users?telegram_id=${user.id}`);
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось загрузить пользователей");
+          }
+
+          const users = await response.json();
+          
+          if (users.length === 0) {
+            document.getElementById("usersContent").innerHTML = 
+              '<div class="empty-state">Нет пользователей</div>';
+            return;
+          }
+
+          document.getElementById("usersContent").innerHTML = users.map(u => `
+            <div class="user-card">
+              <div class="user-info">
+                <div class="user-name">${u.username || `ID ${u.telegram_id}`}</div>
+                <div class="user-details">
+                  <span class="role-badge ${getRoleClass(u.role)}">${formatRole(u.role)}</span>
+                  <span>ID: ${u.telegram_id} | Создан: ${formatDate(u.created_at)}</span>
+                </div>
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center;">
+                <select class="role-select" id="role-${u.id}" onchange="updateUserRole(${u.id}, this.value)">
+                  <option value="guest" ${u.role === 'guest' ? 'selected' : ''}>Гость</option>
+                  <option value="manager" ${u.role === 'manager' ? 'selected' : ''}>Менеджер</option>
+                  <option value="greeter" ${u.role === 'greeter' ? 'selected' : ''}>Встречающий</option>
+                  <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Администратор</option>
+                  <option value="owner" ${u.role === 'owner' ? 'selected' : ''} ${u.role !== 'owner' ? 'disabled' : ''}>Владелец</option>
+                </select>
+                ${u.role !== 'owner' ? `<button class="delete-btn" onclick="deleteUser(${u.id})">Удалить</button>` : ''}
+              </div>
+            </div>
+          `).join("");
+        } catch (error) {
+          document.getElementById("usersContent").innerHTML = 
+            `<div class="empty-state">Ошибка: ${error.message}</div>`;
+        }
+      }
+
+      async function updateUserRole(userId, newRole) {
+        if (!tg) {
+          showResult("❌ Откройте приложение через Telegram бота", true);
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        try {
+          const response = await fetch(
+            `/api/admin/users/${userId}/role?new_role=${newRole}&telegram_id=${user.id}`,
+            { method: "PATCH" }
+          );
+
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось изменить роль");
+          }
+
+          showResult("✅ Роль пользователя обновлена");
+          loadUsers(); // Перезагружаем список
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+          loadUsers(); // Перезагружаем, чтобы вернуть старое значение
+        }
+      }
+
+      async function deleteUser(userId) {
+        if (!tg) {
+          showResult("❌ Откройте приложение через Telegram бота", true);
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        if (!confirm("Вы уверены, что хотите удалить этого пользователя?")) {
+          return;
+        }
+
+        try {
+          const response = await fetch(
+            `/api/admin/users/${userId}?telegram_id=${user.id}`,
+            { method: "DELETE" }
+          );
+
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось удалить пользователя");
+          }
+
+          showResult("✅ Пользователь удален");
+          loadUsers(); // Перезагружаем список
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+        }
+      }
+
+      let loadPassengersTimeout;
+      function debounceLoadPassengers() {
+        clearTimeout(loadPassengersTimeout);
+        loadPassengersTimeout = setTimeout(loadPassengers, 500);
+      }
+
+      async function loadManagers() {
+        if (!tg) return;
+        
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) return;
+
+        try {
+          const response = await fetch(`/api/admin/users?telegram_id=${user.id}`);
+          if (!response.ok) return;
+          
+          const users = await response.json();
+          const managers = users.filter(u => u.role === 'manager');
+          const select = document.getElementById("passengerManager");
+          
+          select.innerHTML = '<option value="">Все</option>' + 
+            managers.map(m => `<option value="${m.id}">${m.username || `ID ${m.telegram_id}`}</option>`).join("");
+        } catch (error) {
+          console.error("Failed to load managers:", error);
+        }
+      }
+
+      function clearFilters() {
+        document.getElementById("passengerSearch").value = "";
+        document.getElementById("passengerFilter").value = "";
+        document.getElementById("passengerTransport").value = "";
+        document.getElementById("passengerDateFrom").value = "";
+        document.getElementById("passengerDateTo").value = "";
+        document.getElementById("passengerManager").value = "";
+        loadPassengers();
+      }
+
+      async function loadPassengers() {
+        if (!tg) {
+          document.getElementById("passengersContent").innerHTML = 
+            '<div class="empty-state">Откройте приложение через Telegram бота</div>';
+          return;
+        }
+
+        tg.ready();
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          document.getElementById("passengersContent").innerHTML = 
+            '<div class="empty-state">Не удалось определить пользователя</div>';
+          return;
+        }
+
+        const isMet = document.getElementById("passengerFilter").value;
+        const transport = document.getElementById("passengerTransport").value;
+        const dateFrom = document.getElementById("passengerDateFrom").value;
+        const dateTo = document.getElementById("passengerDateTo").value;
+        const managerId = document.getElementById("passengerManager").value;
+        const search = document.getElementById("passengerSearch").value;
+
+        let url = `/api/admin/passengers?telegram_id=${user.id}`;
+        if (isMet !== "") url += `&is_met=${isMet}`;
+        if (transport) url += `&transport_type=${transport}`;
+        if (dateFrom) url += `&start_date=${dateFrom}`;
+        if (dateTo) url += `&end_date=${dateTo}`;
+        if (managerId) url += `&manager_id=${managerId}`;
+        if (search) url += `&search=${encodeURIComponent(search)}`;
+
+        try {
+          const response = await fetch(url);
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось загрузить пассажиров");
+          }
+
+          const data = await response.json();
+          const passengers = data.passengers;
+          
+          if (passengers.length === 0) {
+            document.getElementById("passengersContent").innerHTML = 
+              '<div class="empty-state">Нет пассажиров</div>';
+            return;
+          }
+
+          document.getElementById("passengersContent").innerHTML = `
+            <div style="margin-bottom: 16px; color: #6b728e; font-size: 14px;">
+              Всего: ${data.total} | Показано: ${passengers.length}
+            </div>
+            ${passengers.map(p => `
+              <div class="passenger-card">
+                <div class="passenger-info">
+                  <div class="user-name">${p.full_name}</div>
+                  <div class="user-details">
+                    <span class="passenger-status ${p.is_met ? 'status-met' : 'status-not-met'}">
+                      ${p.is_met ? '✅ Встречен' : '⏳ Не встречен'}
+                    </span>
+                    ${p.transport.type === 'plane' ? `✈️ Рейс ${p.transport.flight_number}` : `🚂 Поезд ${p.transport.train_number}`}
+                    | ${formatDate(p.arrival_date)} ${p.arrival_time}
+                    ${p.manager_username ? `| Менеджер: @${p.manager_username}` : ''}
+                    ${p.met_at ? `| Встречен: ${formatDate(p.met_at)}` : ''}
+                  </div>
+                </div>
+                <button onclick="editPassenger(${p.id})" class="save-btn" style="min-width: auto; padding: 8px 16px; font-size: 14px;">
+                  ✏️ Редактировать
+                </button>
+              </div>
+            `).join("")}
+          `;
+        } catch (error) {
+          document.getElementById("passengersContent").innerHTML = 
+            `<div class="empty-state">Ошибка: ${error.message}</div>`;
+        }
+      }
+
+      let currentEditPassengerId = null;
+
+      function toggleEditTransportFields() {
+        const transportType = document.getElementById("editTransportType").value;
+        const flightGroup = document.getElementById("editFlightNumberGroup");
+        const trainGroup = document.getElementById("editTrainNumberGroup");
+        const carriageGroup = document.getElementById("editCarriageNumberGroup");
+        const flightInput = document.getElementById("editFlightNumber");
+        const trainInput = document.getElementById("editTrainNumber");
+        const carriageInput = document.getElementById("editCarriageNumber");
+
+        if (transportType === "plane") {
+          flightGroup.style.display = "block";
+          trainGroup.style.display = "none";
+          carriageGroup.style.display = "none";
+          flightInput.required = true;
+          trainInput.required = false;
+          carriageInput.required = false;
+        } else {
+          flightGroup.style.display = "none";
+          trainGroup.style.display = "block";
+          carriageGroup.style.display = "block";
+          flightInput.required = false;
+          trainInput.required = true;
+          carriageInput.required = true;
+        }
+      }
+
+      async function editPassenger(passengerId) {
+        if (!tg) {
+          showResult("❌ Откройте приложение через Telegram бота", true);
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        currentEditPassengerId = passengerId;
+
+        try {
+          const response = await fetch(`/api/passengers/${passengerId}?telegram_id=${user.id}`);
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось загрузить данные пассажира");
+          }
+
+          const passenger = await response.json();
+
+          // Заполняем форму
+          document.getElementById("editLastName").value = passenger.last_name;
+          document.getElementById("editFirstName").value = passenger.first_name;
+          document.getElementById("editPatronymic").value = passenger.patronymic || "";
+          document.getElementById("editTransportType").value = passenger.transport_type;
+          document.getElementById("editDepartureDate").value = passenger.departure_date;
+          document.getElementById("editArrivalDate").value = passenger.arrival_date;
+          document.getElementById("editArrivalTime").value = passenger.arrival_time;
+          
+          if (passenger.transport_type === "plane") {
+            document.getElementById("editFlightNumber").value = passenger.flight_number || "";
+          } else {
+            document.getElementById("editTrainNumber").value = passenger.train_number || "";
+            document.getElementById("editCarriageNumber").value = passenger.carriage_number || "";
+          }
+
+          document.getElementById("editIsMet").value = passenger.is_met ? "true" : "false";
+
+          toggleEditTransportFields();
+          document.getElementById("editPassengerModal").classList.add("active");
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+        }
+      }
+
+      function closeEditModal() {
+        document.getElementById("editPassengerModal").classList.remove("active");
+        currentEditPassengerId = null;
+        document.getElementById("editPassengerForm").reset();
+      }
+
+      async function sendTicketViaTelegram() {
+        if (!tg || !currentEditPassengerId) {
+          showResult("❌ Не удалось определить пассажира", true);
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        const btn = document.getElementById("sendTicketBtn");
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Отправка...";
+        }
+
+        try {
+          const response = await fetch(`/api/passengers/${currentEditPassengerId}/send-ticket?telegram_id=${user.id}`, {
+            method: "POST",
+          });
+
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось отправить билет");
+          }
+
+          const result = await response.json();
+          showResult("✅ " + (result.message || "Билет отправляется. Вы получите его в Telegram в течение нескольких минут."));
+          
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "📥 Получить билет в Telegram";
+          }
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "📥 Получить билет в Telegram";
+          }
+        }
+      }
+
+      async function savePassengerEdit() {
+        if (!tg || !currentEditPassengerId) {
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        const btn = document.getElementById("saveEditBtn");
+        btn.disabled = true;
+        btn.textContent = "Сохранение...";
+
+        try {
+          const formData = new FormData();
+          formData.append("last_name", document.getElementById("editLastName").value);
+          formData.append("first_name", document.getElementById("editFirstName").value);
+          const patronymic = document.getElementById("editPatronymic").value;
+          if (patronymic) formData.append("patronymic", patronymic);
+          formData.append("transport_type", document.getElementById("editTransportType").value);
+          formData.append("departure_date", document.getElementById("editDepartureDate").value);
+          formData.append("arrival_date", document.getElementById("editArrivalDate").value);
+          formData.append("arrival_time", document.getElementById("editArrivalTime").value);
+
+          const transportType = document.getElementById("editTransportType").value;
+          if (transportType === "plane") {
+            formData.append("flight_number", document.getElementById("editFlightNumber").value);
+          } else {
+            formData.append("train_number", document.getElementById("editTrainNumber").value);
+            formData.append("carriage_number", document.getElementById("editCarriageNumber").value);
+          }
+
+          const ticketFile = document.getElementById("editTicketFile").files[0];
+          if (ticketFile) {
+            formData.append("ticket_file", ticketFile);
+          }
+
+          const isMet = document.getElementById("editIsMet").value === "true";
+          formData.append("is_met", isMet);
+
+          const response = await fetch(
+            `/api/passengers/${currentEditPassengerId}?telegram_id=${user.id}`,
+            {
+              method: "PATCH",
+              body: formData,
+            }
+          );
+
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось обновить пассажира");
+          }
+
+          const result = await response.json();
+          showResult("✅ " + result.message);
+          closeEditModal();
+          loadPassengers(); // Перезагружаем список
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "💾 Сохранить";
+        }
+      }
+
+      async function generatePrintForm() {
+        if (!tg) {
+          showResult("❌ Откройте приложение через Telegram бота", true);
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        const date = document.getElementById("printFormDate").value;
+        if (!date) {
+          showResult("❌ Выберите дату", true);
+          return;
+        }
+
+        const btn = document.getElementById("generatePrintFormBtn");
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Формирование...";
+        }
+
+        try {
+          const response = await fetch(
+            `/api/admin/generate-print-form?target_date=${date}&telegram_id=${user.id}`,
+            { method: "POST" }
+          );
+
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось сформировать печатную форму");
+          }
+
+          const result = await response.json();
+          showResult(`✅ ${result.message} (${result.passengers_count} пассажиров)`);
+          
+          // Показываем информацию
+          const infoDiv = document.getElementById("printFormInfo");
+          const infoText = document.getElementById("printFormInfoText");
+          if (infoDiv && infoText) {
+            infoText.textContent = `Печатная форма формируется для ${result.passengers_count} пассажиров. Файл будет отправлен в чат с ботом.`;
+            infoDiv.style.display = "block";
+            infoDiv.style.background = "#d1fae5";
+            infoText.style.color = "#065f46";
+          }
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+          
+          // Показываем ошибку
+          const infoDiv = document.getElementById("printFormInfo");
+          const infoText = document.getElementById("printFormInfoText");
+          if (infoDiv && infoText) {
+            infoText.textContent = error.message;
+            infoDiv.style.display = "block";
+            infoDiv.style.background = "#fee2e2";
+            infoText.style.color = "#991b1b";
+          }
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "📄 Сформировать ПФ";
+          }
+        }
+      }
+
+      // Загружаем статистику и менеджеров при загрузке страницы
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", () => {
+          loadStatistics();
+          loadManagers();
+        });
+      } else {
+        loadStatistics();
+        loadManagers();
+      }
+    </script>
+  </body>
+</html>
+

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ticket Sales Mini App</title>
+    <link rel="stylesheet" href="/static/styles.css?v=3" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Форма добавления пассажира</h1>
+      </header>
+
+      <div id="result" class="result" hidden></div>
+
+      <form id="passengerForm" method="post" action="#" onsubmit="return false;">
+        <section>
+          <h2>Данные пассажира</h2>
+          <div class="grid">
+            <label>
+              Фамилия *
+              <input type="text" name="last_name" required />
+            </label>
+            <label>
+              Имя *
+              <input type="text" name="first_name" required />
+            </label>
+            <label>
+              Отчество
+              <input type="text" name="patronymic" />
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h2>Транспорт</h2>
+          <div class="grid">
+            <label>
+              Тип транспорта *
+              <select name="transport_type" required>
+                <option value="plane">Самолёт</option>
+                <option value="train">Поезд</option>
+              </select>
+            </label>
+            <label>
+              Номер рейса *
+              <input type="text" name="flight_number" data-transport="plane" />
+            </label>
+            <label>
+              Номер поезда *
+              <input type="text" name="train_number" data-transport="train" />
+            </label>
+            <label>
+              Номер вагона *
+              <input type="text" name="carriage_number" data-transport="train" />
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h2>Даты и время</h2>
+          <div class="grid">
+            <label>
+              Дата выезда / вылета *
+              <input type="date" name="departure_date" required />
+            </label>
+            <label>
+              Дата приезда / прилёта *
+              <input type="date" name="arrival_date" required />
+            </label>
+            <label>
+              Время прибытия (Благовещенск) *
+              <input type="time" name="arrival_time" required />
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h2>Билет</h2>
+          <div class="grid">
+            <label>
+              Билет (PNG/JPG) *
+              <input type="file" name="ticket_file" accept="image/png,image/jpeg" required />
+            </label>
+          </div>
+          <input type="hidden" name="manager_telegram_id" id="managerId" required />
+        </section>
+
+        <div class="actions">
+          <button type="button" id="submitBtn">Сохранить пассажира</button>
+          <p class="hint">Поля, отмеченные *, обязательны для заполнения</p>
+        </div>
+      </form>
+    </div>
+
+    <script>
+      // Встроенный код для надежности
+      (function() {
+        function initForm() {
+          const form = document.getElementById("passengerForm");
+          const resultBox = document.getElementById("result");
+          const transportSelect = document.querySelector('select[name="transport_type"]');
+          const managerIdInput = document.getElementById("managerId");
+          const submitBtn = document.getElementById("submitBtn");
+          const tg = window.Telegram?.WebApp;
+
+          if (!form || !resultBox || !submitBtn) {
+            setTimeout(initForm, 100);
+            return;
+          }
+
+          function showResult(message, isError) {
+            resultBox.textContent = message;
+            if (isError) {
+              resultBox.classList.add("error");
+            } else {
+              resultBox.classList.remove("error");
+            }
+            resultBox.hidden = false;
+            // Прокручиваем к результату
+            resultBox.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+
+          function toggleTransportFields() {
+            if (!transportSelect) return;
+            const value = transportSelect.value;
+            document.querySelectorAll("[data-transport]").forEach(function(input) {
+              const isPlaneField = input.dataset.transport === "plane";
+              const isTrainField = input.dataset.transport === "train";
+              const shouldShow = (value === "plane" && isPlaneField) || (value === "train" && isTrainField);
+              const label = input.closest("label");
+              if (label) {
+                label.classList.toggle("hidden", !shouldShow);
+              }
+              input.required = shouldShow;
+            });
+          }
+
+          function initTelegramUser() {
+            if (!managerIdInput || !tg) return;
+            tg.ready();
+            const user = tg.initDataUnsafe?.user;
+            if (user && user.id) {
+              managerIdInput.value = user.id;
+            }
+          }
+
+          async function submitPassenger() {
+            const formData = new FormData(form);
+            
+            if (!formData.get("manager_telegram_id")) {
+              showResult("❌ Ошибка: не удалось определить менеджера. Откройте приложение через Telegram.", true);
+              return;
+            }
+
+            submitBtn.disabled = true;
+            const originalText = submitBtn.textContent;
+            submitBtn.textContent = "Отправка...";
+            
+            try {
+              const response = await fetch("/api/passengers/", {
+                method: "POST",
+                body: formData,
+              });
+
+              if (!response.ok) {
+                const data = await response.json();
+                throw new Error(data.detail || "Не удалось сохранить пассажира");
+              }
+
+              const data = await response.json();
+              showResult("✅ Пассажир создан");
+              form.reset();
+              toggleTransportFields();
+              initTelegramUser();
+            } catch (error) {
+              showResult("❌ Ошибка: " + error.message, true);
+            } finally {
+              submitBtn.disabled = false;
+              submitBtn.textContent = originalText;
+            }
+          }
+
+          form.onsubmit = function(e) {
+            e.preventDefault();
+            submitPassenger();
+            return false;
+          };
+          
+          submitBtn.onclick = function() {
+            submitPassenger();
+          };
+          
+          if (transportSelect) {
+            transportSelect.addEventListener("change", toggleTransportFields);
+            toggleTransportFields();
+          }
+          initTelegramUser();
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', initForm);
+        } else {
+          initForm();
+        }
+      })();
+    </script>
+  </body>
+</html>

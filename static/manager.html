@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Календарь пассажиров - Менеджер</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+      .calendar-container {
+        background: #fff;
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 24px;
+        box-shadow: 0 10px 40px rgb(15 15 15 / 6%);
+      }
+      .calendar-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .calendar-nav-btn {
+        background: #f6f7fb;
+        border: none;
+        border-radius: 8px;
+        padding: 8px 16px;
+        cursor: pointer;
+        font-size: 18px;
+        color: #5b7cfa;
+        font-weight: 600;
+      }
+      .calendar-nav-btn:hover {
+        background: #eceff6;
+      }
+      .calendar-month {
+        font-size: 20px;
+        font-weight: 600;
+        color: #222;
+      }
+      .calendar-grid {
+        display: grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap: 8px;
+      }
+      .calendar-day-header {
+        text-align: center;
+        font-size: 12px;
+        font-weight: 600;
+        color: #6b728e;
+        padding: 8px 0;
+      }
+      .calendar-day {
+        aspect-ratio: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 8px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: all 0.2s;
+        border: 2px solid transparent;
+      }
+      .calendar-day.other-month {
+        color: #d7dbe7;
+      }
+      .calendar-day.today {
+        background: #e0e7ff;
+        color: #5b7cfa;
+        font-weight: 600;
+      }
+      .calendar-day.has-passengers {
+        background: #d1fae5;
+        color: #059669;
+        font-weight: 600;
+      }
+      .calendar-day.has-passengers.selected {
+        background: #10b981;
+        color: #fff;
+      }
+      .calendar-day.selected {
+        background: #5b7cfa;
+        color: #fff;
+        font-weight: 600;
+      }
+      .calendar-day:hover:not(.other-month) {
+        background: #eceff6;
+      }
+      .passengers-list {
+        display: none;
+      }
+      .passengers-list.active {
+        display: block;
+      }
+      .passenger-item {
+        background: #fff;
+        border-radius: 12px;
+        padding: 16px;
+        margin-bottom: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        cursor: pointer;
+        transition: all 0.2s;
+        border-left: 4px solid #5b7cfa;
+      }
+      .passenger-item:hover {
+        transform: translateX(4px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+      }
+      .passenger-item-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 8px;
+      }
+      .passenger-item-name {
+        font-size: 16px;
+        font-weight: 600;
+        color: #222;
+      }
+      .passenger-item-time {
+        font-size: 14px;
+        color: #6b728e;
+      }
+      .passenger-item-transport {
+        font-size: 14px;
+        color: #6b728e;
+      }
+      .passenger-item-status {
+        font-size: 12px;
+        padding: 4px 8px;
+        border-radius: 8px;
+        margin-top: 8px;
+        display: inline-block;
+      }
+      .status-met {
+        background: #d1fae5;
+        color: #065f46;
+      }
+      .status-not-met {
+        background: #fee2e2;
+        color: #991b1b;
+      }
+      .edit-modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        z-index: 1000;
+        overflow-y: auto;
+        padding: 20px;
+      }
+      .edit-modal.active {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .edit-modal-content {
+        background: #fff;
+        border-radius: 16px;
+        padding: 24px;
+        max-width: 600px;
+        width: 100%;
+        max-height: 90vh;
+        overflow-y: auto;
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+      }
+      .edit-modal-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+      }
+      .edit-modal-title {
+        font-size: 24px;
+        font-weight: 600;
+        color: #222;
+      }
+      .edit-form-group {
+        margin-bottom: 16px;
+      }
+      .edit-form-label {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+        color: #6b728e;
+        margin-bottom: 6px;
+      }
+      .edit-form-input, .edit-form-select {
+        width: 100%;
+        padding: 10px;
+        border-radius: 8px;
+        border: 1px solid #d7dbe7;
+        font-size: 14px;
+        box-sizing: border-box;
+      }
+      .edit-form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .empty-state {
+        text-align: center;
+        padding: 40px 20px;
+        color: #6b728e;
+      }
+      .empty-state-icon {
+        font-size: 48px;
+        margin-bottom: 16px;
+      }
+      .loading {
+        text-align: center;
+        padding: 40px;
+        color: #6b728e;
+      }
+      .edit-btn {
+        width: 100%;
+        padding: 14px;
+        background-color: #5b7cfa;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        margin-top: 12px;
+      }
+      .edit-btn:hover {
+        background-color: #4a6aeb;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1>Календарь пассажиров</h1>
+      </header>
+
+      <div id="result" class="result" hidden></div>
+      
+      <div class="calendar-container">
+        <div class="calendar-header">
+          <button class="calendar-nav-btn" onclick="changeMonth(-1)">‹</button>
+          <div class="calendar-month" id="calendarMonth"></div>
+          <button class="calendar-nav-btn" onclick="changeMonth(1)">›</button>
+        </div>
+        <div class="calendar-grid" id="calendarGrid"></div>
+      </div>
+
+      <div id="passengersList" class="passengers-list">
+        <h2 style="margin-bottom: 16px;" id="selectedDateTitle"></h2>
+        <div id="passengersListContent"></div>
+      </div>
+    </div>
+
+    <!-- Модальное окно редактирования пассажира -->
+    <div id="editPassengerModal" class="edit-modal" onclick="if(event.target.id === 'editPassengerModal') closeEditModal()">
+      <div class="edit-modal-content" onclick="event.stopPropagation()">
+        <div class="edit-modal-header">
+          <h2 class="edit-modal-title">Редактировать пассажира</h2>
+          <button onclick="closeEditModal()" style="background: #f3f4f6; border: none; border-radius: 8px; padding: 8px; cursor: pointer; font-size: 20px;">✕</button>
+        </div>
+        <form id="editPassengerForm" onsubmit="return false;">
+          <div class="edit-form-group">
+            <label class="edit-form-label">Фамилия *</label>
+            <input type="text" id="editLastName" class="edit-form-input" required />
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Имя *</label>
+            <input type="text" id="editFirstName" class="edit-form-input" required />
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Отчество</label>
+            <input type="text" id="editPatronymic" class="edit-form-input" />
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Тип транспорта *</label>
+            <select id="editTransportType" class="edit-form-select" required onchange="toggleEditTransportFields()">
+              <option value="plane">Самолёт</option>
+              <option value="train">Поезд</option>
+            </select>
+          </div>
+          <div class="edit-form-group" id="editFlightNumberGroup">
+            <label class="edit-form-label">Номер рейса *</label>
+            <input type="text" id="editFlightNumber" class="edit-form-input" />
+          </div>
+          <div class="edit-form-group" id="editTrainNumberGroup" style="display: none;">
+            <label class="edit-form-label">Номер поезда *</label>
+            <input type="text" id="editTrainNumber" class="edit-form-input" />
+          </div>
+          <div class="edit-form-group" id="editCarriageNumberGroup" style="display: none;">
+            <label class="edit-form-label">Номер вагона *</label>
+            <input type="text" id="editCarriageNumber" class="edit-form-input" />
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Дата выезда/вылета *</label>
+            <input type="date" id="editDepartureDate" class="edit-form-input" required />
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Дата прибытия *</label>
+            <input type="date" id="editArrivalDate" class="edit-form-input" required />
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Время прибытия *</label>
+            <input type="time" id="editArrivalTime" class="edit-form-input" required />
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Билет (PNG/JPG)</label>
+            <input type="file" id="editTicketFile" class="edit-form-input" accept="image/png,image/jpeg" />
+            <small style="color: #6b728e; font-size: 12px;">Оставьте пустым, если не нужно менять билет</small>
+            <button type="button" onclick="sendTicketViaTelegram()" class="edit-btn" id="sendTicketBtn" style="margin-top: 12px;">
+              📥 Получить билет в Telegram
+            </button>
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Статус встречи</label>
+            <select id="editIsMet" class="edit-form-select">
+              <option value="false">Не встречен</option>
+              <option value="true">Встречен</option>
+            </select>
+          </div>
+          <div style="display: flex; gap: 12px; margin-top: 24px;">
+            <button type="button" onclick="savePassengerEdit()" class="save-btn" id="saveEditBtn" style="flex: 1;">
+              💾 Сохранить
+            </button>
+            <button type="button" onclick="closeEditModal()" style="flex: 1; padding: 12px; background: #f3f4f6; color: #4b5563; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer;">
+              Отмена
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script>
+      const tg = window.Telegram?.WebApp;
+      const resultBox = document.getElementById("result");
+      let currentDate = new Date();
+      let allPassengers = [];
+      let selectedDate = null;
+      let currentEditPassengerId = null;
+
+      const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+      const months = [
+        "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
+        "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+      ];
+
+      function showResult(message, isError = false) {
+        resultBox.textContent = message;
+        if (isError) {
+          resultBox.classList.add("error");
+        } else {
+          resultBox.classList.remove("error");
+        }
+        resultBox.hidden = false;
+        setTimeout(() => {
+          resultBox.hidden = true;
+        }, 3000);
+      }
+
+      function formatDate(dateStr) {
+        const date = new Date(dateStr);
+        return date.toLocaleDateString("ru-RU", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        });
+      }
+
+      function formatTransport(transport) {
+        if (transport.type === "plane") {
+          return `✈️ Самолёт, рейс ${transport.flight_number}`;
+        } else if (transport.type === "train") {
+          return `🚂 Поезд №${transport.train_number}, вагон ${transport.carriage_number}`;
+        }
+        return "";
+      }
+
+      function getDatesWithPassengers() {
+        const dates = new Set();
+        allPassengers.forEach(p => {
+          dates.add(p.arrival_date);
+        });
+        return dates;
+      }
+
+      function renderCalendar() {
+        const year = currentDate.getFullYear();
+        const month = currentDate.getMonth();
+        
+        document.getElementById("calendarMonth").textContent = 
+          `${months[month]} ${year}`;
+
+        const firstDay = new Date(year, month, 1);
+        const startDate = new Date(firstDay);
+        startDate.setDate(startDate.getDate() - (firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1));
+
+        const datesWithPassengers = getDatesWithPassengers();
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+
+        let html = weekDays.map(day => 
+          `<div class="calendar-day-header">${day}</div>`
+        ).join("");
+
+        const current = new Date(startDate);
+        for (let i = 0; i < 42; i++) {
+          const year = current.getFullYear();
+          const monthNum = current.getMonth() + 1;
+          const day = current.getDate();
+          const dateStr = `${year}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+          
+          const isOtherMonth = current.getMonth() !== month;
+          
+          const todayYear = today.getFullYear();
+          const todayMonth = today.getMonth() + 1;
+          const todayDay = today.getDate();
+          const todayStr = `${todayYear}-${String(todayMonth).padStart(2, '0')}-${String(todayDay).padStart(2, '0')}`;
+          const isToday = dateStr === todayStr;
+          
+          const hasPassengers = datesWithPassengers.has(dateStr);
+          const isSelected = selectedDate === dateStr;
+
+          let classes = "calendar-day";
+          if (isOtherMonth) classes += " other-month";
+          if (isToday) classes += " today";
+          if (hasPassengers) classes += " has-passengers";
+          if (isSelected) classes += " selected";
+
+          html += `<div class="${classes}" data-date="${dateStr}" onclick="selectDate('${dateStr}')">${current.getDate()}</div>`;
+          
+          current.setDate(current.getDate() + 1);
+        }
+
+        document.getElementById("calendarGrid").innerHTML = html;
+      }
+
+      function changeMonth(delta) {
+        currentDate.setMonth(currentDate.getMonth() + delta);
+        renderCalendar();
+      }
+
+      function selectDate(dateStr) {
+        selectedDate = dateStr;
+        renderCalendar();
+        showPassengersForDate(dateStr);
+      }
+
+      function showPassengersForDate(dateStr) {
+        const passengers = allPassengers.filter(p => p.arrival_date === dateStr);
+        const passengersList = document.getElementById("passengersList");
+        const passengersListContent = document.getElementById("passengersListContent");
+        const selectedDateTitle = document.getElementById("selectedDateTitle");
+
+        if (passengers.length === 0) {
+          passengersListContent.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📅</div><p>На эту дату нет пассажиров</p></div>';
+        } else {
+          selectedDateTitle.textContent = `Пассажиры на ${formatDate(dateStr)}`;
+          passengersListContent.innerHTML = passengers
+            .sort((a, b) => a.arrival_time.localeCompare(b.arrival_time))
+            .map(p => `
+              <div class="passenger-item" onclick="editPassenger(${p.id})">
+                <div class="passenger-item-header">
+                  <div class="passenger-item-name">${p.full_name}</div>
+                  <div class="passenger-item-time">${p.arrival_time}</div>
+                </div>
+                <div class="passenger-item-transport">${formatTransport(p.transport)}</div>
+                <div class="passenger-item-status ${p.is_met ? 'status-met' : 'status-not-met'}">
+                  ${p.is_met ? '✅ Встречен' : '⏳ Не встречен'}
+                </div>
+              </div>
+            `).join("");
+        }
+        
+        passengersList.classList.add("active");
+        passengersList.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      function toggleEditTransportFields() {
+        const transportType = document.getElementById("editTransportType").value;
+        const flightGroup = document.getElementById("editFlightNumberGroup");
+        const trainGroup = document.getElementById("editTrainNumberGroup");
+        const carriageGroup = document.getElementById("editCarriageNumberGroup");
+        const flightInput = document.getElementById("editFlightNumber");
+        const trainInput = document.getElementById("editTrainNumber");
+        const carriageInput = document.getElementById("editCarriageNumber");
+
+        if (transportType === "plane") {
+          flightGroup.style.display = "block";
+          trainGroup.style.display = "none";
+          carriageGroup.style.display = "none";
+          flightInput.required = true;
+          trainInput.required = false;
+          carriageInput.required = false;
+        } else {
+          flightGroup.style.display = "none";
+          trainGroup.style.display = "block";
+          carriageGroup.style.display = "block";
+          flightInput.required = false;
+          trainInput.required = true;
+          carriageInput.required = true;
+        }
+      }
+
+      async function editPassenger(passengerId) {
+        if (!tg) {
+          showResult("❌ Откройте приложение через Telegram бота", true);
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        currentEditPassengerId = passengerId;
+
+        try {
+          const response = await fetch(`/api/passengers/${passengerId}?telegram_id=${user.id}`);
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось загрузить данные пассажира");
+          }
+
+          const passenger = await response.json();
+
+          // Заполняем форму
+          document.getElementById("editLastName").value = passenger.last_name;
+          document.getElementById("editFirstName").value = passenger.first_name;
+          document.getElementById("editPatronymic").value = passenger.patronymic || "";
+          document.getElementById("editTransportType").value = passenger.transport_type;
+          document.getElementById("editDepartureDate").value = passenger.departure_date;
+          document.getElementById("editArrivalDate").value = passenger.arrival_date;
+          document.getElementById("editArrivalTime").value = passenger.arrival_time;
+          
+          if (passenger.transport_type === "plane") {
+            document.getElementById("editFlightNumber").value = passenger.flight_number || "";
+          } else {
+            document.getElementById("editTrainNumber").value = passenger.train_number || "";
+            document.getElementById("editCarriageNumber").value = passenger.carriage_number || "";
+          }
+
+          document.getElementById("editIsMet").value = passenger.is_met ? "true" : "false";
+
+          toggleEditTransportFields();
+          document.getElementById("editPassengerModal").classList.add("active");
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+        }
+      }
+
+      function closeEditModal() {
+        document.getElementById("editPassengerModal").classList.remove("active");
+        currentEditPassengerId = null;
+        document.getElementById("editPassengerForm").reset();
+      }
+
+      async function sendTicketViaTelegram() {
+        if (!tg || !currentEditPassengerId) {
+          showResult("❌ Не удалось определить пассажира", true);
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        const btn = document.getElementById("sendTicketBtn");
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = "Отправка...";
+        }
+
+        try {
+          const response = await fetch(`/api/passengers/${currentEditPassengerId}/send-ticket?telegram_id=${user.id}`, {
+            method: "POST",
+          });
+
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось отправить билет");
+          }
+
+          const result = await response.json();
+          showResult("✅ " + (result.message || "Билет отправляется. Вы получите его в Telegram в течение нескольких минут."));
+          
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "📥 Получить билет в Telegram";
+          }
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = "📥 Получить билет в Telegram";
+          }
+        }
+      }
+
+      async function savePassengerEdit() {
+        if (!tg || !currentEditPassengerId) {
+          return;
+        }
+
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("❌ Не удалось определить пользователя", true);
+          return;
+        }
+
+        const btn = document.getElementById("saveEditBtn");
+        btn.disabled = true;
+        btn.textContent = "Сохранение...";
+
+        try {
+          const formData = new FormData();
+          formData.append("last_name", document.getElementById("editLastName").value);
+          formData.append("first_name", document.getElementById("editFirstName").value);
+          const patronymic = document.getElementById("editPatronymic").value;
+          if (patronymic) formData.append("patronymic", patronymic);
+          formData.append("transport_type", document.getElementById("editTransportType").value);
+          formData.append("departure_date", document.getElementById("editDepartureDate").value);
+          formData.append("arrival_date", document.getElementById("editArrivalDate").value);
+          formData.append("arrival_time", document.getElementById("editArrivalTime").value);
+
+          const transportType = document.getElementById("editTransportType").value;
+          if (transportType === "plane") {
+            formData.append("flight_number", document.getElementById("editFlightNumber").value);
+          } else {
+            formData.append("train_number", document.getElementById("editTrainNumber").value);
+            formData.append("carriage_number", document.getElementById("editCarriageNumber").value);
+          }
+
+          const ticketFile = document.getElementById("editTicketFile").files[0];
+          if (ticketFile) {
+            formData.append("ticket_file", ticketFile);
+          }
+
+          const isMet = document.getElementById("editIsMet").value === "true";
+          formData.append("is_met", isMet);
+
+          const response = await fetch(
+            `/api/passengers/${currentEditPassengerId}?telegram_id=${user.id}`,
+            {
+              method: "PATCH",
+              body: formData,
+            }
+          );
+
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось обновить пассажира");
+          }
+
+          const result = await response.json();
+          showResult("✅ " + result.message);
+          closeEditModal();
+          loadPassengers(); // Перезагружаем список
+        } catch (error) {
+          showResult(`❌ Ошибка: ${error.message}`, true);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "💾 Сохранить";
+        }
+      }
+
+      async function loadPassengers() {
+        if (!tg) {
+          document.getElementById("passengersListContent").innerHTML = 
+            '<div class="empty-state"><div class="empty-state-icon">⚠️</div><p>Откройте приложение через Telegram бота</p></div>';
+          return;
+        }
+
+        tg.ready();
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          document.getElementById("passengersListContent").innerHTML = 
+            '<div class="empty-state"><div class="empty-state-icon">⚠️</div><p>Не удалось определить пользователя</p></div>';
+          return;
+        }
+
+        try {
+          const response = await fetch(`/api/passengers/for-manager?telegram_id=${user.id}`);
+          
+          if (!response.ok) {
+            const data = await response.json();
+            throw new Error(data.detail || "Не удалось загрузить список пассажиров");
+          }
+
+          allPassengers = await response.json();
+          
+          // Рендерим календарь сразу
+          renderCalendar();
+          
+          // Если есть выбранная дата, показываем пассажиров для нее
+          if (selectedDate) {
+            showPassengersForDate(selectedDate);
+          } else {
+            // Иначе, если есть пассажиры на сегодня, выбираем сегодня
+            const today = new Date();
+            const todayYear = today.getFullYear();
+            const todayMonth = today.getMonth() + 1;
+            const todayDay = today.getDate();
+            const todayStr = `${todayYear}-${String(todayMonth).padStart(2, '0')}-${String(todayDay).padStart(2, '0')}`;
+            
+            const passengersToday = allPassengers.filter(p => p.arrival_date === todayStr);
+            if (passengersToday.length > 0) {
+              selectDate(todayStr);
+            } else if (allPassengers.length > 0) {
+              // Если нет пассажиров на сегодня, но есть вообще, показываем первый доступный день
+              const firstPassengerDate = allPassengers[0].arrival_date;
+              selectDate(firstPassengerDate);
+            } else {
+              // Если пассажиров нет вообще, показываем сообщение
+              document.getElementById("passengersListContent").innerHTML = 
+                '<div class="empty-state"><div class="empty-state-icon">📅</div><p>Нет пассажиров</p></div>';
+            }
+          }
+        } catch (error) {
+          document.getElementById("passengersListContent").innerHTML = 
+            `<div class="empty-state"><div class="empty-state-icon">❌</div><p>Ошибка: ${error.message}</p></div>`;
+        }
+      }
+
+      // Рендерим календарь сразу при загрузке страницы
+      renderCalendar();
+      
+      // Загружаем список при загрузке страницы
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", loadPassengers);
+      } else {
+        loadPassengers();
+      }
+    </script>
+  </body>
+</html>
+
