@@ -15,21 +15,40 @@
 
       <div id="result" class="result" hidden></div>
 
-      <form id="passengerForm" method="post" action="#" onsubmit="return false;">
+      <form id="passengerForm" method="post" action="#" onsubmit="return false;" enctype="multipart/form-data">
         <section>
           <h2>Данные пассажира</h2>
           <div class="grid">
             <label>
-              Фамилия *
-              <input type="text" name="last_name" required />
+              ФИО *
+              <input type="text" name="full_name" placeholder="Фамилия Имя Отчество" required />
+            </label>
+            <!-- Скрытые поля для отправки в API -->
+            <input type="hidden" name="last_name" />
+            <input type="hidden" name="first_name" />
+            <input type="hidden" name="patronymic" />
+            <label>
+              Контактный телефон *
+              <input type="tel" name="phone_number" required />
             </label>
             <label>
-              Имя *
-              <input type="text" name="first_name" required />
+              Количество человек *
+              <input type="number" name="people_count" min="1" value="1" required />
             </label>
+            <label style="grid-column: 1 / -1;">
+              Комментарий (опционально)
+              <textarea name="comment" rows="2" placeholder="Например, пожелания или примечание"></textarea>
+            </label>
+          </div>
+        </section>
+
+        <section>
+          <h2>Фото паспорта(ов)</h2>
+          <div class="grid">
             <label>
-              Отчество
-              <input type="text" name="patronymic" />
+              Фото паспорта (можно несколько) *
+              <input type="file" name="passport_files" accept="image/png,image/jpeg" multiple required />
+              <small>Можно выбрать несколько файлов</small>
             </label>
           </div>
         </section>
@@ -39,22 +58,27 @@
           <div class="grid">
             <label>
               Тип транспорта *
-              <select name="transport_type" required>
+              <select name="transport_type" id="transport_type" required>
                 <option value="plane">Самолёт</option>
                 <option value="train">Поезд</option>
+                <option value="self_car">Самостоятельно на машине</option>
+                <option value="self">Самостоятельно</option>
               </select>
             </label>
+            <!-- Скрытые поля для совместимости (временно скрыты) -->
+            <input type="hidden" name="flight_number" />
+            <input type="hidden" name="train_number" />
+            <input type="hidden" name="carriage_number" />
+          </div>
+        </section>
+
+        <section>
+          <h2>Билет(ы)</h2>
+          <div class="grid">
             <label>
-              Номер рейса *
-              <input type="text" name="flight_number" data-transport="plane" />
-            </label>
-            <label>
-              Номер поезда *
-              <input type="text" name="train_number" data-transport="train" />
-            </label>
-            <label>
-              Номер вагона *
-              <input type="text" name="carriage_number" data-transport="train" />
+              Билет(ы) (любые файлы)
+              <input type="file" name="ticket_files" multiple />
+              <small style="color: #6b728e; font-size: 12px;">Необязательно. Можно прикрепить несколько файлов любого типа</small>
             </label>
           </div>
         </section>
@@ -63,10 +87,6 @@
           <h2>Даты и время</h2>
           <div class="grid">
             <label>
-              Дата выезда / вылета *
-              <input type="date" name="departure_date" required />
-            </label>
-            <label>
               Дата приезда / прилёта *
               <input type="date" name="arrival_date" required />
             </label>
@@ -74,19 +94,60 @@
               Время прибытия (Благовещенск) *
               <input type="time" name="arrival_time" required />
             </label>
+            <!-- Скрытые поля для совместимости -->
+            <input type="hidden" name="departure_date" />
           </div>
         </section>
 
         <section>
-          <h2>Билет</h2>
+          <h2>Координатор</h2>
           <div class="grid">
             <label>
-              Билет (PNG/JPG) *
-              <input type="file" name="ticket_file" accept="image/png,image/jpeg" required />
+              Координатор *
+              <select name="coordinator" required>
+                <option value="">Выберите координатора</option>
+                <option value="Светлана">Светлана</option>
+                <option value="Алина">Алина</option>
+                <option value="Евгения">Евгения</option>
+                <option value="Игорь">Игорь</option>
+              </select>
             </label>
           </div>
-          <input type="hidden" name="manager_telegram_id" id="managerId" required />
         </section>
+
+        <section>
+          <h2>Куда едет турист</h2>
+          <div class="grid">
+            <label>
+              Место назначения *
+              <select name="destination" id="destination" required>
+                <option value="">Выберите место назначения</option>
+                <option value="Хэйхэ">Хэйхэ</option>
+                <option value="Удалянчи">Удалянчи</option>
+              </select>
+            </label>
+            <label class="hidden" data-destination="Хэйхэ">
+              Детали (Хэйхэ) *
+              <select name="destination_detail_heihe" id="destination_detail_heihe" data-destination="Хэйхэ">
+                <option value="">Выберите</option>
+                <option value="БКМ">БКМ</option>
+                <option value="1-ая Поликлиника">1-ая Поликлиника</option>
+              </select>
+            </label>
+            <label class="hidden" data-destination="Удалянчи">
+              Детали (Удалянчи) *
+              <select name="destination_detail_udalyanchi" id="destination_detail_udalyanchi" data-destination="Удалянчи">
+                <option value="">Выберите</option>
+                <option value="СинХуа">СинХуа</option>
+                <option value="Рабочий">Рабочий</option>
+              </select>
+            </label>
+            <!-- Скрытое поле для отправки правильного значения -->
+            <input type="hidden" name="destination_detail" id="destination_detail_hidden" />
+          </div>
+        </section>
+
+        <input type="hidden" name="manager_telegram_id" id="managerId" required />
 
         <div class="actions">
           <button type="button" id="submitBtn">Сохранить пассажира</button>
@@ -124,18 +185,46 @@
           }
 
           function toggleTransportFields() {
-            if (!transportSelect) return;
-            const value = transportSelect.value;
-            document.querySelectorAll("[data-transport]").forEach(function(input) {
-              const isPlaneField = input.dataset.transport === "plane";
-              const isTrainField = input.dataset.transport === "train";
-              const shouldShow = (value === "plane" && isPlaneField) || (value === "train" && isTrainField);
-              const label = input.closest("label");
+            // Поля flight_number, train_number, carriage_number временно скрыты
+            // Функция оставлена для совместимости, но ничего не делает
+          }
+
+          function toggleDestinationFields() {
+            const destinationSelect = document.getElementById("destination");
+            if (!destinationSelect) return;
+            const value = destinationSelect.value;
+            const hiddenField = document.getElementById("destination_detail_hidden");
+            
+            document.querySelectorAll("[data-destination]").forEach(function(element) {
+              const shouldShow = element.dataset.destination === value;
+              const label = element.closest("label");
               if (label) {
                 label.classList.toggle("hidden", !shouldShow);
               }
-              input.required = shouldShow;
+              if (element.tagName === "SELECT") {
+                element.required = shouldShow;
+                if (!shouldShow) {
+                  element.value = "";
+                } else {
+                  // Обновляем скрытое поле при изменении видимого select
+                  element.addEventListener("change", function() {
+                    if (hiddenField) {
+                      hiddenField.value = element.value;
+                    }
+                  });
+                }
+              }
             });
+            
+            // Обновляем скрытое поле при изменении основного select
+            if (hiddenField) {
+              const visibleSelect = document.querySelector(`select[data-destination="${value}"]`);
+              if (visibleSelect) {
+                hiddenField.value = visibleSelect.value;
+              } else {
+                hiddenField.value = "";
+              }
+            }
           }
 
           function initTelegramUser() {
@@ -147,12 +236,64 @@
             }
           }
 
+          function fillNameFields() {
+            const fullInput = form.querySelector('input[name="full_name"]');
+            const lastInput = form.querySelector('input[name="last_name"]');
+            const firstInput = form.querySelector('input[name="first_name"]');
+            const patronymicInput = form.querySelector('input[name="patronymic"]');
+
+            const full = (fullInput?.value || "").trim();
+            const parts = full.split(/\s+/).filter(Boolean);
+
+            if (parts.length < 2) {
+              showResult("❌ Укажите ФИО: минимум Фамилия и Имя", true);
+              return false;
+            }
+
+            lastInput.value = parts[0] || "";
+            firstInput.value = parts[1] || "";
+            patronymicInput.value = parts.slice(2).join(" ");
+            return true;
+          }
+
           async function submitPassenger() {
+            if (!fillNameFields()) {
+              return;
+            }
+
             const formData = new FormData(form);
             
             if (!formData.get("manager_telegram_id")) {
               showResult("❌ Ошибка: не удалось определить менеджера. Откройте приложение через Telegram.", true);
               return;
+            }
+
+            // Устанавливаем departure_date равным arrival_date, если не указан
+            if (!formData.get("departure_date")) {
+              formData.set("departure_date", formData.get("arrival_date"));
+            }
+
+            // Обновляем скрытое поле destination_detail из видимого select
+            const destinationSelect = document.getElementById("destination");
+            const hiddenField = document.getElementById("destination_detail_hidden");
+            if (destinationSelect && hiddenField) {
+              const destinationValue = destinationSelect.value;
+              const visibleSelect = document.querySelector(`select[data-destination="${destinationValue}"]`);
+              if (visibleSelect) {
+                hiddenField.value = visibleSelect.value;
+                formData.set("destination_detail", visibleSelect.value);
+              }
+            }
+
+            // Обрабатываем множественные файлы паспорта
+            const passportFilesInput = form.querySelector('input[name="passport_files"]');
+            if (passportFilesInput && passportFilesInput.files) {
+              // Удаляем старое поле
+              formData.delete("passport_files");
+              // Добавляем каждый файл с именем passport_files
+              for (let i = 0; i < passportFilesInput.files.length; i++) {
+                formData.append("passport_files", passportFilesInput.files[i]);
+              }
             }
 
             submitBtn.disabled = true;
@@ -174,6 +315,7 @@
               showResult("✅ Пассажир создан");
               form.reset();
               toggleTransportFields();
+              toggleDestinationFields();
               initTelegramUser();
             } catch (error) {
               showResult("❌ Ошибка: " + error.message, true);
@@ -197,6 +339,13 @@
             transportSelect.addEventListener("change", toggleTransportFields);
             toggleTransportFields();
           }
+          
+          const destinationSelect = document.getElementById("destination");
+          if (destinationSelect) {
+            destinationSelect.addEventListener("change", toggleDestinationFields);
+            toggleDestinationFields();
+          }
+          
           initTelegramUser();
         }
 

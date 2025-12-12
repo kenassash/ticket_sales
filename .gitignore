@@ -82,6 +82,8 @@ logs/
 static/uploads/*
 !static/uploads/.gitkeep
 !static/uploads/test_ticket.jpg
+# Ignore passenger directories
+static/uploads/passenger_*/
 
 # Temporary files
 static/temp/*
@@ -117,4 +119,5 @@ dmypy.json
 *.pid
 *.sock
 .pytest_cache/
+
 

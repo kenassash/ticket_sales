@@ -276,27 +276,39 @@
             <input type="text" id="editPatronymic" class="edit-form-input" />
           </div>
           <div class="edit-form-group">
+            <label class="edit-form-label">Контактный телефон</label>
+            <input type="tel" id="editPhoneNumber" class="edit-form-input" />
+          </div>
+          <div class="edit-form-group" style="grid-column: 1 / -1;">
+            <label class="edit-form-label">Комментарий (опционально)</label>
+            <textarea id="editComment" class="edit-form-input" rows="2" placeholder="Пожелания или примечание"></textarea>
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Количество человек</label>
+            <input type="number" id="editPeopleCount" class="edit-form-input" min="1" value="1" />
+          </div>
+          <div class="edit-form-group">
             <label class="edit-form-label">Тип транспорта *</label>
             <select id="editTransportType" class="edit-form-select" required onchange="toggleEditTransportFields()">
               <option value="plane">Самолёт</option>
               <option value="train">Поезд</option>
+              <option value="self_car">Самостоятельно на машине</option>
+              <option value="self">Самостоятельно</option>
             </select>
           </div>
-          <div class="edit-form-group" id="editFlightNumberGroup">
-            <label class="edit-form-label">Номер рейса *</label>
-            <input type="text" id="editFlightNumber" class="edit-form-input" />
-          </div>
-          <div class="edit-form-group" id="editTrainNumberGroup" style="display: none;">
-            <label class="edit-form-label">Номер поезда *</label>
-            <input type="text" id="editTrainNumber" class="edit-form-input" />
-          </div>
-          <div class="edit-form-group" id="editCarriageNumberGroup" style="display: none;">
-            <label class="edit-form-label">Номер вагона *</label>
-            <input type="text" id="editCarriageNumber" class="edit-form-input" />
+          <!-- Скрытые поля для совместимости (временно скрыты) -->
+          <input type="hidden" id="editFlightNumber" />
+          <input type="hidden" id="editTrainNumber" />
+          <input type="hidden" id="editCarriageNumber" />
+          <div class="edit-form-group">
+            <label class="edit-form-label">Билет(ы) (любые файлы)</label>
+            <input type="file" id="editTicketFiles" class="edit-form-input" multiple />
+            <small style="color: #6b728e; font-size: 12px;">Можно прикрепить несколько файлов любого типа. Оставьте пустым, если не нужно менять билеты</small>
           </div>
           <div class="edit-form-group">
-            <label class="edit-form-label">Дата выезда/вылета *</label>
-            <input type="date" id="editDepartureDate" class="edit-form-input" required />
+            <label class="edit-form-label">Текущие билеты</label>
+            <div id="editTicketFilesList" style="margin-top: 8px;"></div>
+            <small style="color: #6b728e; font-size: 12px;">Текущие билеты (только просмотр)</small>
           </div>
           <div class="edit-form-group">
             <label class="edit-form-label">Дата прибытия *</label>
@@ -307,19 +319,48 @@
             <input type="time" id="editArrivalTime" class="edit-form-input" required />
           </div>
           <div class="edit-form-group">
-            <label class="edit-form-label">Билет (PNG/JPG)</label>
-            <input type="file" id="editTicketFile" class="edit-form-input" accept="image/png,image/jpeg" />
-            <small style="color: #6b728e; font-size: 12px;">Оставьте пустым, если не нужно менять билет</small>
-            <button type="button" onclick="sendTicketViaTelegram()" class="edit-btn" id="sendTicketBtn" style="margin-top: 12px;">
-              📥 Получить билет в Telegram
-            </button>
+            <label class="edit-form-label">Координатор</label>
+            <select id="editCoordinator" class="edit-form-select">
+              <option value="">Выберите координатора</option>
+              <option value="Светлана">Светлана</option>
+              <option value="Алина">Алина</option>
+              <option value="Евгения">Евгения</option>
+              <option value="Игорь">Игорь</option>
+            </select>
           </div>
           <div class="edit-form-group">
-            <label class="edit-form-label">Статус встречи</label>
-            <select id="editIsMet" class="edit-form-select">
-              <option value="false">Не встречен</option>
-              <option value="true">Встречен</option>
+            <label class="edit-form-label">Место назначения</label>
+            <select id="editDestination" class="edit-form-select" onchange="toggleEditDestinationFields()">
+              <option value="">Выберите место назначения</option>
+              <option value="Хэйхэ">Хэйхэ</option>
+              <option value="Удалянчи">Удалянчи</option>
             </select>
+          </div>
+          <div class="edit-form-group hidden" id="editDestinationDetailHeiheGroup" data-destination="Хэйхэ">
+            <label class="edit-form-label">Детали (Хэйхэ)</label>
+            <select id="editDestinationDetailHeihe" class="edit-form-select">
+              <option value="">Выберите</option>
+              <option value="БКМ">БКМ</option>
+              <option value="1-ая Поликлиника">1-ая Поликлиника</option>
+            </select>
+          </div>
+          <div class="edit-form-group hidden" id="editDestinationDetailUdalyanchiGroup" data-destination="Удалянчи">
+            <label class="edit-form-label">Детали (Удалянчи)</label>
+            <select id="editDestinationDetailUdalyanchi" class="edit-form-select">
+              <option value="">Выберите</option>
+              <option value="СинХуа">СинХуа</option>
+              <option value="Рабочий">Рабочий</option>
+            </select>
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Фото паспортов (любые файлы)</label>
+            <input type="file" id="editPassportFiles" class="edit-form-input" multiple />
+            <small style="color: #6b728e; font-size: 12px;">Можно прикрепить несколько файлов любого типа. Оставьте пустым, если не нужно менять фото паспортов</small>
+          </div>
+          <div class="edit-form-group">
+            <label class="edit-form-label">Текущие фото паспортов</label>
+            <div id="editPassportPhotos" style="margin-top: 8px;"></div>
+            <small style="color: #6b728e; font-size: 12px;">Текущие фото паспортов (только просмотр)</small>
           </div>
           <div style="display: flex; gap: 12px; margin-top: 24px;">
             <button type="button" onclick="savePassengerEdit()" class="save-btn" id="saveEditBtn" style="flex: 1;">
@@ -369,11 +410,15 @@
         });
       }
 
-      function formatTransport(transport) {
-        if (transport.type === "plane") {
-          return `✈️ Самолёт, рейс ${transport.flight_number}`;
-        } else if (transport.type === "train") {
-          return `🚂 Поезд №${transport.train_number}, вагон ${transport.carriage_number}`;
+      function formatTransport(transport, transportType) {
+        if (transportType === "plane" || transport?.type === "plane") {
+          return `✈️ Самолёт`;
+        } else if (transportType === "train" || transport?.type === "train") {
+          return `🚂 Поезд`;
+        } else if (transportType === "self_car") {
+          return "🚗 Самостоятельно на машине";
+        } else if (transportType === "self") {
+          return "🚶 Самостоятельно";
         }
         return "";
       }
@@ -466,9 +511,12 @@
                   <div class="passenger-item-name">${p.full_name}</div>
                   <div class="passenger-item-time">${p.arrival_time}</div>
                 </div>
-                <div class="passenger-item-transport">${formatTransport(p.transport)}</div>
-                <div class="passenger-item-status ${p.is_met ? 'status-met' : 'status-not-met'}">
-                  ${p.is_met ? '✅ Встречен' : '⏳ Не встречен'}
+                <div class="passenger-item-transport">${formatTransport(p.transport, p.transport_type)}</div>
+                <div class="passenger-item-details" style="font-size: 12px; color: #6b728e; margin-top: 4px;">
+                  ${p.phone_number ? `📞 ${p.phone_number}` : ''}
+                  ${p.people_count ? `| 👥 ${p.people_count} чел.` : ''}
+                  ${p.coordinator ? `| Координатор: ${p.coordinator}` : ''}
+                  ${p.destination ? `| ${p.destination}${p.destination_detail ? ` (${p.destination_detail})` : ''}` : ''}
                 </div>
               </div>
             `).join("");
@@ -479,28 +527,28 @@
       }
 
       function toggleEditTransportFields() {
-        const transportType = document.getElementById("editTransportType").value;
-        const flightGroup = document.getElementById("editFlightNumberGroup");
-        const trainGroup = document.getElementById("editTrainNumberGroup");
-        const carriageGroup = document.getElementById("editCarriageNumberGroup");
-        const flightInput = document.getElementById("editFlightNumber");
-        const trainInput = document.getElementById("editTrainNumber");
-        const carriageInput = document.getElementById("editCarriageNumber");
+        // Поля flight_number, train_number, carriage_number временно скрыты
+        // Функция оставлена для совместимости, но ничего не делает
+      }
 
-        if (transportType === "plane") {
-          flightGroup.style.display = "block";
-          trainGroup.style.display = "none";
-          carriageGroup.style.display = "none";
-          flightInput.required = true;
-          trainInput.required = false;
-          carriageInput.required = false;
+      function toggleEditDestinationFields() {
+        const destination = document.getElementById("editDestination").value;
+        const heiheGroup = document.getElementById("editDestinationDetailHeiheGroup");
+        const udalyanchiGroup = document.getElementById("editDestinationDetailUdalyanchiGroup");
+        
+        if (destination === "Хэйхэ") {
+          heiheGroup.classList.remove("hidden");
+          udalyanchiGroup.classList.add("hidden");
+          document.getElementById("editDestinationDetailUdalyanchi").value = "";
+        } else if (destination === "Удалянчи") {
+          heiheGroup.classList.add("hidden");
+          udalyanchiGroup.classList.remove("hidden");
+          document.getElementById("editDestinationDetailHeihe").value = "";
         } else {
-          flightGroup.style.display = "none";
-          trainGroup.style.display = "block";
-          carriageGroup.style.display = "block";
-          flightInput.required = false;
-          trainInput.required = true;
-          carriageInput.required = true;
+          heiheGroup.classList.add("hidden");
+          udalyanchiGroup.classList.add("hidden");
+          document.getElementById("editDestinationDetailHeihe").value = "";
+          document.getElementById("editDestinationDetailUdalyanchi").value = "";
         }
       }
 
@@ -531,21 +579,53 @@
           document.getElementById("editLastName").value = passenger.last_name;
           document.getElementById("editFirstName").value = passenger.first_name;
           document.getElementById("editPatronymic").value = passenger.patronymic || "";
+          document.getElementById("editPhoneNumber").value = passenger.phone_number || "";
+          document.getElementById("editComment").value = passenger.comment || "";
+          document.getElementById("editPeopleCount").value = passenger.people_count || 1;
           document.getElementById("editTransportType").value = passenger.transport_type;
-          document.getElementById("editDepartureDate").value = passenger.departure_date;
           document.getElementById("editArrivalDate").value = passenger.arrival_date;
           document.getElementById("editArrivalTime").value = passenger.arrival_time;
           
-          if (passenger.transport_type === "plane") {
-            document.getElementById("editFlightNumber").value = passenger.flight_number || "";
-          } else {
-            document.getElementById("editTrainNumber").value = passenger.train_number || "";
-            document.getElementById("editCarriageNumber").value = passenger.carriage_number || "";
+          // Поля flight_number, train_number, carriage_number временно скрыты
+          // Значения сохраняются в скрытых полях для совместимости
+          document.getElementById("editFlightNumber").value = passenger.flight_number || "";
+          document.getElementById("editTrainNumber").value = passenger.train_number || "";
+          document.getElementById("editCarriageNumber").value = passenger.carriage_number || "";
+
+          document.getElementById("editCoordinator").value = passenger.coordinator || "";
+          document.getElementById("editDestination").value = passenger.destination || "";
+          if (passenger.destination === "Хэйхэ") {
+            document.getElementById("editDestinationDetailHeihe").value = passenger.destination_detail || "";
+          } else if (passenger.destination === "Удалянчи") {
+            document.getElementById("editDestinationDetailUdalyanchi").value = passenger.destination_detail || "";
           }
 
-          document.getElementById("editIsMet").value = passenger.is_met ? "true" : "false";
+          // Отображаем билеты
+          const ticketFilesDiv = document.getElementById("editTicketFilesList");
+          if (passenger.ticket_files && passenger.ticket_files.length > 0) {
+            ticketFilesDiv.innerHTML = passenger.ticket_files.map((url, idx) => 
+              `<div style="margin-bottom: 8px;">
+                <a href="${url}" target="_blank" style="color: #5b7cfa; text-decoration: none;">📄 Билет ${idx + 1}</a>
+              </div>`
+            ).join("");
+          } else {
+            ticketFilesDiv.innerHTML = '<span style="color: #6b728e; font-size: 12px;">Нет билетов</span>';
+          }
+
+          // Отображаем фото паспортов
+          const passportPhotosDiv = document.getElementById("editPassportPhotos");
+          if (passenger.passport_photos && passenger.passport_photos.length > 0) {
+            passportPhotosDiv.innerHTML = passenger.passport_photos.map((url, idx) => 
+              `<div style="margin-bottom: 8px;">
+                <a href="${url}" target="_blank" style="color: #5b7cfa; text-decoration: none;">📷 Фото паспорта ${idx + 1}</a>
+              </div>`
+            ).join("");
+          } else {
+            passportPhotosDiv.innerHTML = '<span style="color: #6b728e; font-size: 12px;">Нет фото паспортов</span>';
+          }
 
           toggleEditTransportFields();
+          toggleEditDestinationFields();
           document.getElementById("editPassengerModal").classList.add("active");
         } catch (error) {
           showResult(`❌ Ошибка: ${error.message}`, true);
@@ -558,49 +638,6 @@
         document.getElementById("editPassengerForm").reset();
       }
 
-      async function sendTicketViaTelegram() {
-        if (!tg || !currentEditPassengerId) {
-          showResult("❌ Не удалось определить пассажира", true);
-          return;
-        }
-
-        const user = tg.initDataUnsafe?.user;
-        if (!user?.id) {
-          showResult("❌ Не удалось определить пользователя", true);
-          return;
-        }
-
-        const btn = document.getElementById("sendTicketBtn");
-        if (btn) {
-          btn.disabled = true;
-          btn.textContent = "Отправка...";
-        }
-
-        try {
-          const response = await fetch(`/api/passengers/${currentEditPassengerId}/send-ticket?telegram_id=${user.id}`, {
-            method: "POST",
-          });
-
-          if (!response.ok) {
-            const data = await response.json();
-            throw new Error(data.detail || "Не удалось отправить билет");
-          }
-
-          const result = await response.json();
-          showResult("✅ " + (result.message || "Билет отправляется. Вы получите его в Telegram в течение нескольких минут."));
-          
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = "📥 Получить билет в Telegram";
-          }
-        } catch (error) {
-          showResult(`❌ Ошибка: ${error.message}`, true);
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = "📥 Получить билет в Telegram";
-          }
-        }
-      }
 
       async function savePassengerEdit() {
         if (!tg || !currentEditPassengerId) {
@@ -623,26 +660,52 @@
           formData.append("first_name", document.getElementById("editFirstName").value);
           const patronymic = document.getElementById("editPatronymic").value;
           if (patronymic) formData.append("patronymic", patronymic);
+          const phoneNumber = document.getElementById("editPhoneNumber").value;
+          if (phoneNumber) formData.append("phone_number", phoneNumber);
+          const comment = document.getElementById("editComment").value;
+          if (comment) formData.append("comment", comment);
+          const peopleCount = document.getElementById("editPeopleCount").value;
+          if (peopleCount) formData.append("people_count", peopleCount);
           formData.append("transport_type", document.getElementById("editTransportType").value);
-          formData.append("departure_date", document.getElementById("editDepartureDate").value);
           formData.append("arrival_date", document.getElementById("editArrivalDate").value);
           formData.append("arrival_time", document.getElementById("editArrivalTime").value);
 
-          const transportType = document.getElementById("editTransportType").value;
-          if (transportType === "plane") {
-            formData.append("flight_number", document.getElementById("editFlightNumber").value);
-          } else {
-            formData.append("train_number", document.getElementById("editTrainNumber").value);
-            formData.append("carriage_number", document.getElementById("editCarriageNumber").value);
+          // Поля flight_number, train_number, carriage_number временно скрыты
+          // Отправляем пустые значения для совместимости
+          formData.append("flight_number", "");
+          formData.append("train_number", "");
+          formData.append("carriage_number", "");
+
+          const coordinator = document.getElementById("editCoordinator").value;
+          if (coordinator) formData.append("coordinator", coordinator);
+          
+          const destination = document.getElementById("editDestination").value;
+          if (destination) {
+            formData.append("destination", destination);
+            let destinationDetail = "";
+            if (destination === "Хэйхэ") {
+              destinationDetail = document.getElementById("editDestinationDetailHeihe").value;
+            } else if (destination === "Удалянчи") {
+              destinationDetail = document.getElementById("editDestinationDetailUdalyanchi").value;
+            }
+            if (destinationDetail) formData.append("destination_detail", destinationDetail);
           }
 
-          const ticketFile = document.getElementById("editTicketFile").files[0];
-          if (ticketFile) {
-            formData.append("ticket_file", ticketFile);
+          // Обрабатываем множественные файлы билетов
+          const ticketFilesInput = document.getElementById("editTicketFiles");
+          if (ticketFilesInput && ticketFilesInput.files) {
+            for (let i = 0; i < ticketFilesInput.files.length; i++) {
+              formData.append("ticket_files", ticketFilesInput.files[i]);
+            }
           }
 
-          const isMet = document.getElementById("editIsMet").value === "true";
-          formData.append("is_met", isMet);
+          // Обрабатываем множественные файлы паспортов
+          const passportFilesInput = document.getElementById("editPassportFiles");
+          if (passportFilesInput && passportFilesInput.files) {
+            for (let i = 0; i < passportFilesInput.files.length; i++) {
+              formData.append("passport_files", passportFilesInput.files[i]);
+            }
+          }
 
           const response = await fetch(
             `/api/passengers/${currentEditPassengerId}?telegram_id=${user.id}`,

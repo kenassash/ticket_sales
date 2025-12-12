@@ -70,13 +70,34 @@ def main() -> int:
     bot_proc = start_process(bot_cmd)
     print(f"🤖 Бот запущен (pid={bot_proc.pid})")
 
+    bot_restart_count = 0
+    max_restarts = 5  # Максимальное количество перезапусков бота
+    restart_delay = 5  # Задержка перед перезапуском (секунды)
+
     try:
-        # Monitor both; exit if любой упал или Ctrl+C
+        # Monitor both; restart bot if it crashes, exit if web crashes or Ctrl+C
         while True:
             web_ret = web_proc.poll()
             bot_ret = bot_proc.poll()
-            if web_ret is not None or bot_ret is not None:
+            
+            # Если веб-сервер упал - выходим
+            if web_ret is not None:
+                print(f"❌ Web сервер завершился с кодом {web_ret}")
                 break
+            
+            # Если бот упал - перезапускаем (если не превышен лимит)
+            if bot_ret is not None:
+                if bot_restart_count >= max_restarts:
+                    print(f"❌ Бот упал {bot_restart_count} раз. Прекращаю перезапуски.")
+                    break
+                
+                bot_restart_count += 1
+                print(f"⚠️ Бот упал (код {bot_ret}). Перезапуск #{bot_restart_count}/{max_restarts} через {restart_delay} сек...")
+                time.sleep(restart_delay)
+                
+                bot_proc = start_process(bot_cmd)
+                print(f"🤖 Бот перезапущен (pid={bot_proc.pid})")
+            
             time.sleep(0.5)
     except KeyboardInterrupt:
         print("\n🛑 Получен Ctrl+C. Останавливаю службы...")

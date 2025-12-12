@@ -10,11 +10,12 @@ def get_start_keyboard(web_app_url: str, user_role: UserRole, greeter_url: str |
     """Get inline keyboard with Mini App button."""
     builder = InlineKeyboardBuilder()
 
-    # Кнопка для менеджеров (создание пассажиров)
-    builder.button(
-        text="🚀 Открыть приложение",
-        web_app=WebAppInfo(url=web_app_url),
-    )
+    # Кнопка для менеджеров/админов (создание пассажиров). Для встречающих не показываем.
+    if user_role in (UserRole.MANAGER, UserRole.ADMIN, UserRole.OWNER):
+        builder.button(
+            text="🚀 Открыть приложение",
+            web_app=WebAppInfo(url=web_app_url),
+        )
     
     # Кнопка для менеджеров (календарь пассажиров)
     if user_role in (UserRole.MANAGER, UserRole.ADMIN, UserRole.OWNER) and manager_url:

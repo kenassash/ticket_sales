@@ -3,7 +3,6 @@
 import logging
 
 from aiogram import Bot
-from aiogram.client.default import DefaultBotProperties
 from aiogram.enums.parse_mode import ParseMode
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,13 +15,23 @@ logger = logging.getLogger(__name__)
 
 def create_bot_instance(bot_token: str) -> Bot:
     """Create bot instance for sending messages."""
-    return Bot(
-        token=bot_token,
-        default=DefaultBotProperties(
+    # В aiogram 3.2.0 DefaultBotProperties может отсутствовать
+    # Используем параметры напрямую
+    try:
+        from aiogram.client.default import DefaultBotProperties
+        return Bot(
+            token=bot_token,
+            default=DefaultBotProperties(
+                parse_mode=ParseMode.HTML,
+                link_preview_is_disabled=True,
+            ),
+        )
+    except ImportError:
+        # Для старых версий aiogram 3.2.0 используем параметры напрямую
+        return Bot(
+            token=bot_token,
             parse_mode=ParseMode.HTML,
-            link_preview_is_disabled=True,
-        ),
-    )
+        )
 
 
 def format_passenger_message(passenger: Passenger, manager: User) -> str:
@@ -38,38 +47,55 @@ def format_passenger_message(passenger: Passenger, manager: User) -> str:
     # Формируем информацию о транспорте
     transport_info = ""
     if passenger.transport_type.value == "plane":
-        transport_info = f"✈️ Самолёт\nРейс: {passenger.flight_number}"
+        transport_info = "✈️ <b>Самолёт</b>"
     elif passenger.transport_type.value == "train":
-        transport_info = f"🚂 Поезд\nНомер: {passenger.train_number}\nВагон: {passenger.carriage_number}"
+        transport_info = "🚂 <b>Поезд</b>"
+    elif passenger.transport_type.value == "self_car":
+        transport_info = "🚗 <b>Самостоятельно на машине</b>"
+    elif passenger.transport_type.value == "self":
+        transport_info = "🚶 <b>Самостоятельно</b>"
     
     # Формируем даты
     arrival_date_str = passenger.arrival_date.strftime("%d.%m.%Y")
     arrival_time_str = passenger.arrival_time.strftime("%H:%M")
     
-    # Проверяем наличие и размер билета
-    ticket_status = ""
-    if passenger.ticket_url:
-        ticket_path = Path("static/uploads") / passenger.ticket_url.replace("/static/uploads/", "")
-        if ticket_path.exists():
-            file_size = ticket_path.stat().st_size
-            if file_size == 0:
-                ticket_status = "\n⚠️ <b>ВНИМАНИЕ:</b> Билет не прикреплен или поврежден!"
-            else:
-                ticket_status = f"\n📄 Билет прикреплен ({file_size // 1024} КБ)"
-        else:
-            ticket_status = "\n⚠️ <b>ВНИМАНИЕ:</b> Файл билета не найден!"
-    else:
-        ticket_status = "\n⚠️ <b>ВНИМАНИЕ:</b> Билет не прикреплен!"
+    # Формируем дополнительные поля
+    additional_info = []
+    if passenger.phone_number:
+        additional_info.append(f"📞 <b>Телефон:</b> {passenger.phone_number}")
+    if passenger.people_count and passenger.people_count > 1:
+        additional_info.append(f"👥 <b>Количество человек:</b> {passenger.people_count}")
+    if passenger.coordinator:
+        additional_info.append(f"👨‍💼 <b>Координатор:</b> {passenger.coordinator.value}")
+    if passenger.destination:
+        destination_str = passenger.destination.value
+        if passenger.destination_detail:
+            destination_str += f" ({passenger.destination_detail.value})"
+        additional_info.append(f"📍 <b>Место назначения:</b> {destination_str}")
     
-    message = (
-        f"🆕 <b>Новый пассажир</b>\n\n"
-        f"👤 <b>ФИО:</b> {full_name}\n"
-        f"{transport_info}\n"
-        f"📅 <b>Дата прибытия:</b> {arrival_date_str}\n"
-        f"🕐 <b>Время прибытия:</b> {arrival_time_str}\n"
-        f"👨‍💼 <b>Менеджер:</b> {manager.username or f'ID {manager.telegram_id}'}"
-        f"{ticket_status}"
-    )
+    # Проверяем наличие билетов
+    ticket_status = ""
+    if passenger.ticket_files and len(passenger.ticket_files) > 0:
+        ticket_status = f"\n📄 Билетов прикреплено: {len(passenger.ticket_files)}"
+    else:
+        ticket_status = "\n⚠️ <b>ВНИМАНИЕ:</b> Билеты не прикреплены!"
+    
+    message_parts = [
+        f"🆕 <b>Новый пассажир</b>\n",
+        f"👤 <b>ФИО:</b> {full_name}",
+        transport_info,
+        f"📅 <b>Дата прибытия:</b> {arrival_date_str}",
+        f"🕐 <b>Время прибытия:</b> {arrival_time_str}",
+    ]
+    
+    # Добавляем дополнительные поля, если они есть
+    if additional_info:
+        message_parts.extend(additional_info)
+    
+    # Добавляем информацию о билете (менеджер скрыт для встречающих)
+    message_parts.append(ticket_status)
+    
+    message = "\n".join(message_parts)
     
     return message
 
@@ -142,4 +168,85 @@ async def notify_greeters_about_passenger(
         
     except Exception as e:
         logger.error(f"Error sending notifications to greeters: {e}", exc_info=True)
+
+
+async def notify_greeters_about_passenger_update(
+    passenger_id: int,
+    bot_token: str,
+    session_pool,
+) -> None:
+    """Send notification to all greeters about updated passenger (for near dates)."""
+    try:
+        async with session_pool() as session:
+            passenger_result = await session.execute(
+                select(Passenger).where(Passenger.id == passenger_id)
+            )
+            passenger = passenger_result.scalar_one_or_none()
+            if not passenger:
+                logger.error(f"Passenger {passenger_id} not found for update notification")
+                return
+
+            # Менеджер нужен для подписи
+            manager = None
+            if passenger.manager_id:
+                manager_result = await session.execute(
+                    select(User).where(User.id == passenger.manager_id)
+                )
+                manager = manager_result.scalar_one_or_none()
+
+            greeters_result = await session.execute(
+                select(User).where(User.role == UserRole.GREETER)
+            )
+            greeters = greeters_result.scalars().all()
+            if not greeters:
+                logger.info("No greeters found to notify about update")
+                return
+
+        bot = create_bot_instance(bot_token)
+
+        # Формируем сообщение
+        full_name_parts = [passenger.last_name, passenger.first_name]
+        if passenger.patronymic:
+            full_name_parts.append(passenger.patronymic)
+        full_name = " ".join(full_name_parts)
+
+        transport_info = ""
+        if passenger.transport_type.value == "plane":
+            transport_info = "✈️ Самолёт"
+        elif passenger.transport_type.value == "train":
+            transport_info = "🚂 Поезд"
+        elif passenger.transport_type.value == "self_car":
+            transport_info = "🚗 Самостоятельно на машине"
+        elif passenger.transport_type.value == "self":
+            transport_info = "🚶 Самостоятельно"
+
+        arrival_date_str = passenger.arrival_date.strftime("%d.%m.%Y")
+        arrival_time_str = passenger.arrival_time.strftime("%H:%M")
+
+        message_parts = [
+            "♻️ <b>Обновление пассажира</b>\n",
+            f"👤 <b>ФИО:</b> {full_name}",
+            transport_info,
+            f"📅 <b>Дата прибытия:</b> {arrival_date_str}",
+            f"🕐 <b>Время прибытия:</b> {arrival_time_str}",
+            f"👥 <b>Количество человек:</b> {passenger.people_count}",
+        ]
+        if passenger.comment:
+            message_parts.append(f"💬 <b>Комментарий:</b> {passenger.comment}")
+        # Менеджер скрыт для встречающих
+
+        message = "\n".join(message_parts)
+
+        for greeter in greeters:
+            try:
+                await bot.send_message(
+                    chat_id=greeter.telegram_id,
+                    text=message,
+                )
+            except Exception as e:
+                logger.error(f"Failed to send update to greeter {greeter.telegram_id}: {e}")
+
+        await bot.session.close()
+    except Exception as e:
+        logger.error(f"Error sending update notifications to greeters: {e}", exc_info=True)
 

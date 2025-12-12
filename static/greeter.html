@@ -83,6 +83,13 @@
         color: #fff;
         font-weight: 600;
       }
+      .calendar-day.disabled {
+        background: #f5f6fb;
+        color: #cdd2e4;
+        cursor: not-allowed;
+        border-color: transparent;
+        pointer-events: none;
+      }
       .calendar-day:hover:not(.other-month) {
         background: #eceff6;
       }
@@ -288,12 +295,24 @@
       let allPassengers = [];
       let selectedDate = null;
       let currentPassenger = null;
+      let isSendingSummary = false;
 
       const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
       const months = [
         "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
         "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
       ];
+      // Даты, доступные к выбору (сегодня и +7 дней)
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const maxDate = new Date(today);
+      maxDate.setDate(maxDate.getDate() + 7);
+
+      function isWithinAllowedRange(dateStr) {
+        const d = new Date(dateStr);
+        d.setHours(0, 0, 0, 0);
+        return d >= today && d <= maxDate;
+      }
 
       function showResult(message, isError = false) {
         resultBox.textContent = message;
@@ -317,11 +336,15 @@
         });
       }
 
-      function formatTransport(transport) {
-        if (transport.type === "plane") {
-          return `✈️ Самолёт, рейс ${transport.flight_number}`;
-        } else if (transport.type === "train") {
-          return `🚂 Поезд №${transport.train_number}, вагон ${transport.carriage_number}`;
+      function formatTransport(transport, transportType) {
+        if (transportType === "plane" || transport?.type === "plane") {
+          return `✈️ Самолёт`;
+        } else if (transportType === "train" || transport?.type === "train") {
+          return `🚂 Поезд`;
+        } else if (transportType === "self_car") {
+          return "🚗 Самостоятельно на машине";
+        } else if (transportType === "self") {
+          return "🚶 Самостоятельно";
         }
         return "";
       }
@@ -347,8 +370,7 @@
         startDate.setDate(startDate.getDate() - (firstDay.getDay() === 0 ? 6 : firstDay.getDay() - 1));
 
         const datesWithPassengers = getDatesWithPassengers();
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
+        const todayLocal = new Date(today); // уже обнулён
 
         let html = weekDays.map(day => 
           `<div class="calendar-day-header">${day}</div>`
@@ -373,14 +395,17 @@
           
           const hasPassengers = datesWithPassengers.has(dateStr);
           const isSelected = selectedDate === dateStr;
+          const isAllowed = isWithinAllowedRange(dateStr);
 
           let classes = "calendar-day";
           if (isOtherMonth) classes += " other-month";
           if (isToday) classes += " today";
           if (hasPassengers) classes += " has-passengers";
           if (isSelected) classes += " selected";
+          if (!isAllowed) classes += " disabled";
 
-          html += `<div class="${classes}" data-date="${dateStr}" onclick="selectDate('${dateStr}')">${current.getDate()}</div>`;
+          const onClick = isAllowed ? `onclick="selectDate('${dateStr}')"` : "";
+          html += `<div class="${classes}" data-date="${dateStr}" ${onClick}>${current.getDate()}</div>`;
           
           current.setDate(current.getDate() + 1);
         }
@@ -394,9 +419,14 @@
       }
 
       function selectDate(dateStr) {
+        if (!isWithinAllowedRange(dateStr)) {
+          showResult("Доступны даты только в течение 7 дней от сегодня", true);
+          return;
+        }
         selectedDate = dateStr;
         renderCalendar();
         showPassengersForDate(dateStr);
+        sendSummaryToChat(dateStr);
       }
 
       function showPassengersForDate(dateStr) {
@@ -417,13 +447,49 @@
                   <div class="passenger-item-name">${p.full_name}</div>
                   <div class="passenger-item-time">${p.arrival_time}</div>
                 </div>
-                <div class="passenger-item-transport">${formatTransport(p.transport)}</div>
+                <div class="passenger-item-transport">${formatTransport(p.transport, p.transport_type)}</div>
+                <div style="font-size: 12px; color: #6b728e; margin-top: 4px;">
+                  ${p.phone_number ? `📞 ${p.phone_number}` : ''}
+                  ${p.people_count ? `| 👥 ${p.people_count} чел.` : ''}
+                </div>
               </div>
             `).join("");
         }
         
         passengersList.classList.add("active");
         passengersList.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+
+      async function sendSummaryToChat(dateStr) {
+        if (!tg) {
+          showResult("Открывайте через Telegram", true);
+          return;
+        }
+        if (isSendingSummary) {
+          return;
+        }
+        const user = tg.initDataUnsafe?.user;
+        if (!user?.id) {
+          showResult("Не удалось определить пользователя", true);
+          return;
+        }
+        isSendingSummary = true;
+        try {
+          const resp = await fetch("/api/passengers/greeter-summary", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ telegram_id: user.id, date: dateStr }),
+          });
+          if (!resp.ok) {
+            const data = await resp.json();
+            throw new Error(data.detail || "Ошибка отправки в чат");
+          }
+        } catch (e) {
+          console.error(e);
+          showResult(`Не удалось отправить в чат: ${e.message}`, true);
+        } finally {
+          isSendingSummary = false;
+        }
       }
 
       function showPassengerDetail(passengerId) {
@@ -439,9 +505,27 @@
             <div class="detail-label">ФИО</div>
             <div class="detail-value">${passenger.full_name}</div>
           </div>
+          ${passenger.phone_number ? `
+          <div class="detail-info">
+            <div class="detail-label">Контактный телефон</div>
+            <div class="detail-value">${passenger.phone_number}</div>
+          </div>
+          ` : ""}
+          ${passenger.comment ? `
+          <div class="detail-info">
+            <div class="detail-label">Комментарий</div>
+            <div class="detail-value">${passenger.comment}</div>
+          </div>
+          ` : ""}
+          ${passenger.people_count ? `
+          <div class="detail-info">
+            <div class="detail-label">Количество человек</div>
+            <div class="detail-value">${passenger.people_count}</div>
+          </div>
+          ` : ""}
           <div class="detail-info">
             <div class="detail-label">Транспорт</div>
-            <div class="detail-value">${formatTransport(passenger.transport)}</div>
+            <div class="detail-value">${formatTransport(passenger.transport, passenger.transport_type)}</div>
           </div>
           <div class="detail-info">
             <div class="detail-label">Дата прибытия</div>
@@ -451,22 +535,43 @@
             <div class="detail-label">Время прибытия</div>
             <div class="detail-value">${passenger.arrival_time}</div>
           </div>
-          ${passenger.manager_username ? `
+          ${passenger.coordinator ? `
           <div class="detail-info">
-            <div class="detail-label">Менеджер</div>
-            <div class="detail-value">@${passenger.manager_username}</div>
+            <div class="detail-label">Координатор</div>
+            <div class="detail-value">${passenger.coordinator}</div>
           </div>
           ` : ""}
+          ${passenger.destination ? `
           <div class="detail-info">
-            <div class="detail-label">Билет</div>
-            <img src="${passenger.ticket_url}" alt="Билет" class="ticket-preview" />
+            <div class="detail-label">Место назначения</div>
+            <div class="detail-value">${passenger.destination}${passenger.destination_detail ? ` (${passenger.destination_detail})` : ''}</div>
           </div>
-          <button class="download-btn" onclick="sendTicketViaTelegram(${passenger.id})" id="send-ticket-btn-${passenger.id}">
-            📥 Получить билет в Telegram
-          </button>
-          <button class="mark-met-btn" onclick="markAsMet(${passenger.id})" id="detail-btn-${passenger.id}">
-            ✅ Отметить как встреченного
-          </button>
+          ` : ""}
+          ${passenger.passport_photos && passenger.passport_photos.length > 0 ? `
+          <div class="detail-info">
+            <div class="detail-label">Фото паспортов</div>
+            <div class="detail-value">
+              ${passenger.passport_photos.map((url, idx) => 
+                `<a href="${url}" target="_blank" style="color: #5b7cfa; text-decoration: none; display: block; margin-bottom: 4px;">📷 Фото паспорта ${idx + 1}</a>`
+              ).join("")}
+            </div>
+          </div>
+          ` : ""}
+          ${passenger.ticket_files && passenger.ticket_files.length > 0 ? `
+          <div class="detail-info">
+            <div class="detail-label">Билет(ы)</div>
+            <div class="detail-value">
+              ${passenger.ticket_files.map((url, idx) => 
+                `<a href="${url}" target="_blank" style="color: #5b7cfa; text-decoration: none; display: block; margin-bottom: 4px;">📄 Билет ${idx + 1}</a>`
+              ).join("")}
+            </div>
+          </div>
+          ` : `
+          <div class="detail-info">
+            <div class="detail-label">Билет(ы)</div>
+            <div class="detail-value" style="color: #6b728e;">Билеты не прикреплены</div>
+          </div>
+          `}
         `;
 
         document.getElementById("detailModal").classList.add("active");
@@ -482,57 +587,6 @@
         }
       }
 
-      async function sendTicketViaTelegram(passengerId) {
-        if (!tg) {
-          showResult("❌ Откройте приложение через Telegram бота", true);
-          return;
-        }
-
-        const user = tg.initDataUnsafe?.user;
-        if (!user?.id) {
-          showResult("❌ Не удалось определить пользователя", true);
-          return;
-        }
-
-        const btn = document.getElementById(`send-ticket-btn-${passengerId}`);
-        if (btn) {
-          btn.disabled = true;
-          btn.textContent = "Отправка...";
-        }
-
-        try {
-          const response = await fetch(`/api/passengers/${passengerId}/send-ticket?telegram_id=${user.id}`, {
-            method: "POST",
-          });
-
-          if (!response.ok) {
-            const data = await response.json();
-            throw new Error(data.detail || "Не удалось отправить билет");
-          }
-
-          const result = await response.json();
-          showResult("✅ " + (result.message || "Билет отправляется. Вы получите его в Telegram в течение нескольких минут."));
-          
-          // Возвращаем кнопку в нормальное состояние
-          // Файл отправляется в фоне, пользователь получит его в Telegram
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = "📥 Получить билет в Telegram";
-            // Можно добавить небольшую задержку перед повторным использованием
-            setTimeout(() => {
-              if (btn) {
-                btn.style.opacity = "1";
-              }
-            }, 2000);
-          }
-        } catch (error) {
-          showResult(`❌ Ошибка: ${error.message}`, true);
-          if (btn) {
-            btn.disabled = false;
-            btn.textContent = "📥 Получить билет в Telegram";
-          }
-        }
-      }
 
       async function loadPassengers() {
         if (!tg) {
@@ -558,62 +612,36 @@
           }
 
           allPassengers = await response.json();
-          renderCalendar();
+          renderCalendar(); // Обновляем календарь после загрузки пассажиров
+          
+          // Если пассажиров нет, показываем сообщение
+          if (allPassengers.length === 0) {
+            document.getElementById("passengersListContent").innerHTML = 
+              '<div class="empty-state"><div class="empty-state-icon">📅</div><p>Нет пассажиров для встречи</p></div>';
+          }
         } catch (error) {
+          console.error("Ошибка загрузки пассажиров:", error);
+          // Календарь уже отрендерен при инициализации, просто показываем ошибку
           document.getElementById("passengersListContent").innerHTML = 
             `<div class="empty-state"><div class="empty-state-icon">❌</div><p>Ошибка: ${error.message}</p></div>`;
+          // Обновляем календарь даже при ошибке (на случай, если были загружены ранее)
+          renderCalendar();
         }
       }
 
-      async function markAsMet(passengerId) {
-        if (!tg) {
-          showResult("❌ Откройте приложение через Telegram бота", true);
-          return;
-        }
+      // Удалена отметка "встречен" для встречающих
 
-        const user = tg.initDataUnsafe?.user;
-        if (!user?.id) {
-          showResult("❌ Не удалось определить пользователя", true);
-          return;
-        }
-
-        const btn = document.getElementById(`detail-btn-${passengerId}`);
-        btn.disabled = true;
-        btn.textContent = "Отправка...";
-
-        try {
-          const response = await fetch(`/api/passengers/${passengerId}/mark-met?telegram_id=${user.id}`, {
-            method: "PATCH",
-          });
-
-          if (!response.ok) {
-            const data = await response.json();
-            throw new Error(data.detail || "Не удалось отметить пассажира");
-          }
-
-          // Удаляем пассажира из списка
-          allPassengers = allPassengers.filter(p => p.id !== passengerId);
-          
-          // Обновляем календарь и список
-          renderCalendar();
-          if (selectedDate) {
-            showPassengersForDate(selectedDate);
-          }
-          
-          closeDetailModal();
-          showResult("✅ Пассажир отмечен как встреченный");
-        } catch (error) {
-          showResult(`❌ Ошибка: ${error.message}`, true);
-          btn.disabled = false;
-          btn.textContent = "✅ Отметить как встреченного";
-        }
+      // Инициализация: сначала рендерим календарь, потом загружаем пассажиров
+      function init() {
+        renderCalendar(); // Рендерим календарь сразу
+        loadPassengers(); // Затем загружаем пассажиров
       }
 
       // Загружаем список при загрузке страницы
       if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", loadPassengers);
+        document.addEventListener("DOMContentLoaded", init);
       } else {
-        loadPassengers();
+        init();
       }
     </script>
   </body>

@@ -12,6 +12,7 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Integer,
+    JSON,
     String,
     Text,
     Time,
@@ -19,7 +20,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from app.db.enums import TransportType, UserRole
+from app.db.enums import Coordinator, Destination, DestinationDetail, TransportType, UserRole
 
 
 class BaseModel(DeclarativeBase):
@@ -84,6 +85,18 @@ class Passenger(BaseModel):
     first_name: Mapped[str] = mapped_column(String(64), nullable=False)
     patronymic: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 
+    # Контактный телефон
+    phone_number: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+
+    # Комментарий
+    comment: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Фото паспорта(ов) - может быть несколько, храним как JSON массив URL
+    passport_photos: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True, default=list)
+
+    # Количество человек
+    people_count: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+
     # Тип транспорта
     transport_type: Mapped[TransportType] = mapped_column(
         Enum(TransportType, native_enum=False, length=16),
@@ -100,8 +113,8 @@ class Passenger(BaseModel):
     train_number: Mapped[Optional[str]] = mapped_column(String(16), nullable=True)  # Для поезда
     carriage_number: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)  # Для поезда
 
-    # Билет
-    ticket_url: Mapped[str] = mapped_column(String(512), nullable=False)  # Ссылка на файл билета
+    # Билет(ы) - может быть несколько, храним как JSON массив URL
+    ticket_files: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True, default=list)  # Ссылки на файлы билетов (необязательно)
 
     # Связи с пользователями
     manager_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
@@ -115,6 +128,24 @@ class Passenger(BaseModel):
     reminder_3_days_sent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default="false")
     reminder_1_day_sent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default="false")
     reminder_1_hour_sent: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, server_default="false")
+
+    # Координатор
+    coordinator: Mapped[Optional[Coordinator]] = mapped_column(
+        Enum(Coordinator, native_enum=False, length=32),
+        nullable=True,
+    )
+
+    # Куда едет турист
+    destination: Mapped[Optional[Destination]] = mapped_column(
+        Enum(Destination, native_enum=False, length=32),
+        nullable=True,
+    )
+
+    # Детали места назначения (БКМ, 1-ая Поликлиника, СинХуа, Рабочий)
+    destination_detail: Mapped[Optional[DestinationDetail]] = mapped_column(
+        Enum(DestinationDetail, native_enum=False, length=32),
+        nullable=True,
+    )
 
     # Relationships
     manager: Mapped["User"] = relationship(

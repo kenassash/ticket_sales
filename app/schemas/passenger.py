@@ -27,6 +27,7 @@ class PassengerCreate(BaseModel):
 
     manager_telegram_id: int
     greeter_telegram_id: Optional[int] = None
+    comment: Optional[str] = Field(default=None, max_length=500)
 
 
 class PassengerUpdate(BaseModel):
@@ -45,4 +46,6 @@ class PassengerUpdate(BaseModel):
     flight_number: Optional[str] = Field(default=None, max_length=16)
     train_number: Optional[str] = Field(default=None, max_length=16)
     carriage_number: Optional[str] = Field(default=None, max_length=8)
+
+    comment: Optional[str] = Field(default=None, max_length=500)
 

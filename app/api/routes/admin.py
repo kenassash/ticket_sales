@@ -57,6 +57,84 @@ async def list_all_users(
     ]
 
 
+@router.get("/stats")
+async def get_stats(
+    telegram_id: int = Query(...),
+    session: AsyncSession = Depends(get_async_session),
+) -> dict:
+    """Return aggregated stats for admin."""
+    await verify_admin(telegram_id, session)
+
+    dest_rows = await session.execute(
+        select(
+            Passenger.destination,
+            func.count(),
+            func.coalesce(func.sum(Passenger.people_count), 0),
+        ).group_by(Passenger.destination)
+    )
+    destination_stats = []
+    for dest, cnt, ppl in dest_rows:
+        destination_stats.append({
+            "destination": dest.value if dest else None,
+            "count": cnt,
+            "people": ppl,
+        })
+
+    detail_rows = await session.execute(
+        select(
+            Passenger.destination_detail,
+            func.count(),
+            func.coalesce(func.sum(Passenger.people_count), 0),
+        ).group_by(Passenger.destination_detail)
+    )
+    destination_detail_stats = []
+    for det, cnt, ppl in detail_rows:
+        destination_detail_stats.append({
+            "detail": det.value if det else None,
+            "count": cnt,
+            "people": ppl,
+        })
+
+    manager_rows = await session.execute(
+        select(
+            User.username,
+            func.count(Passenger.id),
+            func.coalesce(func.sum(Passenger.people_count), 0),
+        )
+        .join(User, User.id == Passenger.manager_id)
+        .group_by(User.username)
+    )
+    manager_stats = []
+    for uname, cnt, ppl in manager_rows:
+        manager_stats.append({
+            "manager": uname,
+            "count": cnt,
+            "people": ppl,
+        })
+
+    coord_rows = await session.execute(
+        select(
+            Passenger.coordinator,
+            func.count(Passenger.id),
+            func.coalesce(func.sum(Passenger.people_count), 0),
+        ).group_by(Passenger.coordinator)
+    )
+    coordinator_stats = []
+    for coord, cnt, ppl in coord_rows:
+        coordinator_stats.append({
+            "coordinator": coord.value if coord else None,
+            "count": cnt,
+            "people": ppl,
+        })
+
+    return {
+        "destinations": destination_stats,
+        "destination_details": destination_detail_stats,
+        "managers": manager_stats,
+        "coordinators": coordinator_stats,
+    }
+
+
 @router.post("/users")
 async def create_user(
     telegram_id: int = Query(...),
@@ -166,7 +244,6 @@ async def delete_user(
 @router.get("/passengers")
 async def list_all_passengers(
     telegram_id: int = Query(...),
-    is_met: Optional[bool] = Query(None),
     transport_type: Optional[str] = Query(None),
     start_date: Optional[date] = Query(None),
     end_date: Optional[date] = Query(None),
@@ -182,11 +259,6 @@ async def list_all_passengers(
     # Базовый запрос
     query = select(Passenger)
     count_query = select(func.count(Passenger.id))
-    
-    # Фильтр по статусу встречи
-    if is_met is not None:
-        query = query.where(Passenger.is_met == is_met)
-        count_query = count_query.where(Passenger.is_met == is_met)
     
     # Фильтр по типу транспорта
     if transport_type:
@@ -263,6 +335,7 @@ async def list_all_passengers(
                 "train_number": passenger.train_number,
                 "carriage_number": passenger.carriage_number,
             }
+        # Для SELF_CAR и SELF transport_info остается пустым
         
         passengers_data.append({
             "id": passenger.id,
@@ -270,9 +343,17 @@ async def list_all_passengers(
             "last_name": passenger.last_name,
             "first_name": passenger.first_name,
             "patronymic": passenger.patronymic,
+            "phone_number": passenger.phone_number,
+            "passport_photos": passenger.passport_photos or [],
+            "ticket_files": passenger.ticket_files or [],
+            "people_count": passenger.people_count,
             "transport": transport_info,
+            "transport_type": passenger.transport_type.value,
             "arrival_date": passenger.arrival_date.isoformat(),
             "arrival_time": passenger.arrival_time.strftime("%H:%M"),
+            "coordinator": passenger.coordinator.value if passenger.coordinator else None,
+            "destination": passenger.destination.value if passenger.destination else None,
+            "destination_detail": passenger.destination_detail.value if passenger.destination_detail else None,
             "is_met": passenger.is_met,
             "met_at": passenger.met_at.isoformat() if passenger.met_at else None,
             "manager_username": passenger.manager.username if passenger.manager else None,
@@ -473,7 +554,6 @@ async def _generate_and_send_docx(
         from pathlib import Path
         from datetime import datetime
         from aiogram import Bot
-        from aiogram.client.default import DefaultBotProperties
         from aiogram.enums.parse_mode import ParseMode
         from aiogram.types import FSInputFile
         from aiogram.client.session.aiohttp import AiohttpSession
@@ -526,14 +606,24 @@ async def _generate_and_send_docx(
         timeout = ClientTimeout(total=600, connect=60)
         session = AiohttpSession(timeout=timeout)
         
-        bot = Bot(
-            token=bot_token,
-            session=session,
-            default=DefaultBotProperties(
+        # В aiogram 3.2.0 DefaultBotProperties может отсутствовать
+        try:
+            from aiogram.client.default import DefaultBotProperties
+            bot = Bot(
+                token=bot_token,
+                session=session,
+                default=DefaultBotProperties(
+                    parse_mode=ParseMode.HTML,
+                    link_preview_is_disabled=True,
+                ),
+            )
+        except ImportError:
+            # Для старых версий aiogram 3.2.0 используем параметры напрямую
+            bot = Bot(
+                token=bot_token,
+                session=session,
                 parse_mode=ParseMode.HTML,
-                link_preview_is_disabled=True,
-            ),
-        )
+            )
         
         file_input = FSInputFile(path=str(file_path), filename=filename)
         

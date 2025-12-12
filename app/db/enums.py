@@ -16,4 +16,30 @@ class TransportType(str, enum.Enum):
     """Transport types for passengers."""
     PLANE = "plane"
     TRAIN = "train"
+    SELF_CAR = "self_car"  # Самостоятельно на машине
+    SELF = "self"  # Самостоятельно
+
+
+class Coordinator(str, enum.Enum):
+    """Coordinators in the system."""
+    SVETLANA = "Светлана"
+    ALINA = "Алина"
+    EVGENIA = "Евгения"
+    IGOR = "Игорь"
+
+
+class Destination(str, enum.Enum):
+    """Destination cities."""
+    HEIHE = "Хэйхэ"
+    UDALYANCHI = "Удалянчи"
+
+
+class DestinationDetail(str, enum.Enum):
+    """Destination details."""
+    # Для Хэйхэ
+    BKM = "БКМ"
+    POLYCLINIC_1 = "1-ая Поликлиника"
+    # Для Удалянчи
+    SINHUA = "СинХуа"
+    RABOCHIY = "Рабочий"
 

@@ -90,9 +90,13 @@ async def send_reminder_notification(
         
         transport_info = ""
         if passenger.transport_type.value == "plane":
-            transport_info = f"✈️ Самолёт\nРейс: {passenger.flight_number}"
+            transport_info = "✈️ <b>Самолёт</b>"
         elif passenger.transport_type.value == "train":
-            transport_info = f"🚂 Поезд\nНомер: {passenger.train_number}\nВагон: {passenger.carriage_number}"
+            transport_info = "🚂 <b>Поезд</b>"
+        elif passenger.transport_type.value == "self_car":
+            transport_info = "🚗 <b>Самостоятельно на машине</b>"
+        elif passenger.transport_type.value == "self":
+            transport_info = "🚶 <b>Самостоятельно</b>"
         
         arrival_date_str = passenger.arrival_date.strftime("%d.%m.%Y")
         arrival_time_str = passenger.arrival_time.strftime("%H:%M")
@@ -106,14 +110,35 @@ async def send_reminder_notification(
         elif reminder_type == "1_hour":
             reminder_text = "⏰ <b>Напоминание: до прибытия 1 час</b>"
         
-        message = (
-            f"{reminder_text}\n\n"
-            f"👤 <b>ФИО:</b> {full_name}\n"
-            f"{transport_info}\n"
-            f"📅 <b>Дата прибытия:</b> {arrival_date_str}\n"
-            f"🕐 <b>Время прибытия:</b> {arrival_time_str}\n"
-            f"👨‍💼 <b>Менеджер:</b> {passenger.manager.username if passenger.manager else f'ID {passenger.manager_id}'}"
-        )
+        # Формируем дополнительные поля
+        additional_info = []
+        if passenger.phone_number:
+            additional_info.append(f"📞 <b>Телефон:</b> {passenger.phone_number}")
+        if passenger.people_count and passenger.people_count > 1:
+            additional_info.append(f"👥 <b>Количество человек:</b> {passenger.people_count}")
+        if passenger.coordinator:
+            additional_info.append(f"👨‍💼 <b>Координатор:</b> {passenger.coordinator.value}")
+        if passenger.destination:
+            destination_str = passenger.destination.value
+            if passenger.destination_detail:
+                destination_str += f" ({passenger.destination_detail.value})"
+            additional_info.append(f"📍 <b>Место назначения:</b> {destination_str}")
+        
+        message_parts = [
+            f"{reminder_text}\n",
+            f"👤 <b>ФИО:</b> {full_name}",
+            transport_info,
+            f"📅 <b>Дата прибытия:</b> {arrival_date_str}",
+            f"🕐 <b>Время прибытия:</b> {arrival_time_str}",
+        ]
+        
+        # Добавляем дополнительные поля, если они есть
+        if additional_info:
+            message_parts.extend(additional_info)
+        
+        # Менеджер скрыт для встречающих
+        
+        message = "\n".join(message_parts)
         
         # Отправляем сообщение всем встречающим
         sent_count = 0
