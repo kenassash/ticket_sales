@@ -81,7 +81,7 @@ class Passenger(BaseModel):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
 
     # ФИО
-    last_name: Mapped[str] = mapped_column(String(64), nullable=False)
+    last_name: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
     first_name: Mapped[str] = mapped_column(String(64), nullable=False)
     patronymic: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
 

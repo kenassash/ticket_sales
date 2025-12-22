@@ -20,8 +20,8 @@
           <h2>Данные пассажира</h2>
           <div class="grid">
             <label>
-              ФИО *
-              <input type="text" name="full_name" placeholder="Фамилия Имя Отчество" required />
+              ФИО
+              <input type="text" name="full_name" placeholder="Фамилия Имя Отчество" />
             </label>
             <!-- Скрытые поля для отправки в API -->
             <input type="hidden" name="last_name" />
@@ -32,8 +32,8 @@
               <input type="tel" name="phone_number" required />
             </label>
             <label>
-              Количество человек *
-              <input type="number" name="people_count" min="1" value="1" required />
+              Количество человек
+              <input type="number" name="people_count" min="1" value="1" />
             </label>
             <label style="grid-column: 1 / -1;">
               Комментарий (опционально)
@@ -45,11 +45,12 @@
         <section>
           <h2>Фото паспорта(ов)</h2>
           <div class="grid">
-            <label>
-              Фото паспорта (можно несколько) *
-              <input type="file" name="passport_files" accept="image/png,image/jpeg" multiple required />
+            <label style="grid-column: 1 / -1;">
+              Фото паспорта (можно несколько)
+              <input type="file" name="passport_files" id="passport_files" accept="image/png,image/jpeg" multiple />
               <small>Можно выбрать несколько файлов</small>
             </label>
+            <div id="passport_files_list" style="grid-column: 1 / -1; margin-top: 8px;"></div>
           </div>
         </section>
 
@@ -57,8 +58,8 @@
           <h2>Транспорт</h2>
           <div class="grid">
             <label>
-              Тип транспорта *
-              <select name="transport_type" id="transport_type" required>
+              Тип транспорта
+              <select name="transport_type" id="transport_type">
                 <option value="plane">Самолёт</option>
                 <option value="train">Поезд</option>
                 <option value="self_car">Самостоятельно на машине</option>
@@ -75,11 +76,12 @@
         <section>
           <h2>Билет(ы)</h2>
           <div class="grid">
-            <label>
+            <label style="grid-column: 1 / -1;">
               Билет(ы) (любые файлы)
-              <input type="file" name="ticket_files" multiple />
+              <input type="file" name="ticket_files" id="ticket_files" multiple />
               <small style="color: #6b728e; font-size: 12px;">Необязательно. Можно прикрепить несколько файлов любого типа</small>
             </label>
+            <div id="ticket_files_list" style="grid-column: 1 / -1; margin-top: 8px;"></div>
           </div>
         </section>
 
@@ -103,8 +105,8 @@
           <h2>Координатор</h2>
           <div class="grid">
             <label>
-              Координатор *
-              <select name="coordinator" required>
+              Координатор
+              <select name="coordinator">
                 <option value="">Выберите координатора</option>
                 <option value="Светлана">Светлана</option>
                 <option value="Алина">Алина</option>
@@ -119,8 +121,8 @@
           <h2>Куда едет турист</h2>
           <div class="grid">
             <label>
-              Место назначения *
-              <select name="destination" id="destination" required>
+              Место назначения
+              <select name="destination" id="destination">
                 <option value="">Выберите место назначения</option>
                 <option value="Хэйхэ">Хэйхэ</option>
                 <option value="Удалянчи">Удалянчи</option>
@@ -236,6 +238,72 @@
             }
           }
 
+          function updateFileList(inputId, listId) {
+            const input = document.getElementById(inputId);
+            const listContainer = document.getElementById(listId);
+            if (!input || !listContainer) return;
+
+            const files = Array.from(input.files || []);
+            
+            if (files.length === 0) {
+              listContainer.innerHTML = "";
+              return;
+            }
+
+            // Очищаем контейнер
+            listContainer.innerHTML = "";
+
+            // Создаем элементы для каждого файла
+            files.forEach((file) => {
+              const fileSize = (file.size / 1024).toFixed(1);
+              const fileKey = `${file.name}_${file.size}`; // Уникальный ключ для идентификации файла
+              
+              const fileDiv = document.createElement("div");
+              fileDiv.style.cssText = "display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; margin-bottom: 6px; background: #f6f7fb; border-radius: 8px; font-size: 14px;";
+              
+              const fileNameSpan = document.createElement("span");
+              fileNameSpan.style.cssText = "flex: 1; color: #222;";
+              fileNameSpan.textContent = `📄 ${file.name} (${fileSize} KB)`;
+              
+              const removeBtn = document.createElement("button");
+              removeBtn.type = "button";
+              removeBtn.style.cssText = "background: #ef4444; color: white; border: none; border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 12px; font-weight: 600; margin-left: 8px;";
+              removeBtn.textContent = "✕ Удалить";
+              removeBtn.onclick = function() {
+                window.removeFile(inputId, fileKey);
+              };
+              
+              fileDiv.appendChild(fileNameSpan);
+              fileDiv.appendChild(removeBtn);
+              listContainer.appendChild(fileDiv);
+            });
+          }
+
+          // Делаем функции доступными глобально для вызова из HTML
+          window.removeFile = function(inputId, fileNameToRemove) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+
+            const files = Array.from(input.files || []);
+
+            // Создаем новый DataTransfer для обновления файлов
+            const dataTransfer = new DataTransfer();
+            files.forEach((file) => {
+              // Используем имя и размер для уникальной идентификации
+              const fileKey = `${file.name}_${file.size}`;
+              if (fileKey !== fileNameToRemove) {
+                dataTransfer.items.add(file);
+              }
+            });
+
+            // Обновляем файлы в input
+            input.files = dataTransfer.files;
+
+            // Обновляем отображение списка
+            const listId = inputId === 'passport_files' ? 'passport_files_list' : 'ticket_files_list';
+            updateFileList(inputId, listId);
+          };
+
           function fillNameFields() {
             const fullInput = form.querySelector('input[name="full_name"]');
             const lastInput = form.querySelector('input[name="last_name"]');
@@ -245,19 +313,63 @@
             const full = (fullInput?.value || "").trim();
             const parts = full.split(/\s+/).filter(Boolean);
 
-            if (parts.length < 2) {
-              showResult("❌ Укажите ФИО: минимум Фамилия и Имя", true);
-              return false;
+            // Если ФИО не заполнено - оставляем все поля пустыми
+            if (parts.length === 0) {
+              lastInput.value = "";
+              firstInput.value = "";
+              patronymicInput.value = "";
+              return true;
             }
 
-            lastInput.value = parts[0] || "";
-            firstInput.value = parts[1] || "";
-            patronymicInput.value = parts.slice(2).join(" ");
+            // Если только одно слово - используем его как имя, фамилию оставляем пустой
+            if (parts.length === 1) {
+              lastInput.value = "";
+              firstInput.value = parts[0];
+              patronymicInput.value = "";
+            } else if (parts.length === 2) {
+              // Если два слова - первое имя, второе фамилия
+              firstInput.value = parts[0] || "";
+              lastInput.value = parts[1] || "";
+              patronymicInput.value = "";
+            } else {
+              // Если три и более слов - первое имя, второе фамилия, остальное отчество
+              firstInput.value = parts[0] || "";
+              lastInput.value = parts[1] || "";
+              patronymicInput.value = parts.slice(2).join(" ");
+            }
             return true;
           }
 
           async function submitPassenger() {
+            console.log("submitPassenger вызвана");
+            
             if (!fillNameFields()) {
+              console.log("fillNameFields вернула false");
+              return;
+            }
+            
+            console.log("Валидация пройдена, начинаем отправку");
+
+            // Валидация обязательных полей: только дата, время прибытия и телефон
+            const arrivalDateInput = form.querySelector('input[name="arrival_date"]');
+            const arrivalTimeInput = form.querySelector('input[name="arrival_time"]');
+            const phoneNumberInput = form.querySelector('input[name="phone_number"]');
+            
+            if (!arrivalDateInput || !arrivalDateInput.value) {
+              showResult("❌ Укажите дату прибытия", true);
+              arrivalDateInput?.focus();
+              return;
+            }
+            
+            if (!arrivalTimeInput || !arrivalTimeInput.value) {
+              showResult("❌ Укажите время прибытия", true);
+              arrivalTimeInput?.focus();
+              return;
+            }
+            
+            if (!phoneNumberInput || !phoneNumberInput.value || !phoneNumberInput.value.trim()) {
+              showResult("❌ Укажите контактный телефон", true);
+              phoneNumberInput?.focus();
               return;
             }
 
@@ -274,10 +386,10 @@
             }
 
             // Обновляем скрытое поле destination_detail из видимого select
-            const destinationSelect = document.getElementById("destination");
+            const destinationSelectForDetail = document.getElementById("destination");
             const hiddenField = document.getElementById("destination_detail_hidden");
-            if (destinationSelect && hiddenField) {
-              const destinationValue = destinationSelect.value;
+            if (destinationSelectForDetail && hiddenField) {
+              const destinationValue = destinationSelectForDetail.value;
               const visibleSelect = document.querySelector(`select[data-destination="${destinationValue}"]`);
               if (visibleSelect) {
                 hiddenField.value = visibleSelect.value;
@@ -307,8 +419,49 @@
               });
 
               if (!response.ok) {
-                const data = await response.json();
-                throw new Error(data.detail || "Не удалось сохранить пассажира");
+                let errorMessage = "Не удалось сохранить пассажира";
+                
+                try {
+                  const data = await response.json();
+                  
+                  // Обрабатываем ошибки валидации FastAPI
+                  if (data.detail) {
+                    if (Array.isArray(data.detail)) {
+                      // Если detail - массив ошибок валидации
+                      const messages = data.detail.map(err => {
+                        const field = err.loc && err.loc.length > 1 ? err.loc[err.loc.length - 1] : 'поле';
+                        const msg = err.msg || 'Ошибка валидации';
+                        // Переводим названия полей на русский
+                        const fieldNames = {
+                          'arrival_date': 'Дата прибытия',
+                          'arrival_time': 'Время прибытия',
+                          'first_name': 'Имя',
+                          'last_name': 'Фамилия',
+                          'phone_number': 'Телефон',
+                          'transport_type': 'Тип транспорта',
+                          'coordinator': 'Координатор',
+                          'destination': 'Место назначения',
+                          'destination_detail': 'Детали места назначения',
+                          'passport_files': 'Фото паспорта',
+                          'people_count': 'Количество человек'
+                        };
+                        const fieldName = fieldNames[field] || field;
+                        return `${fieldName}: ${msg}`;
+                      });
+                      errorMessage = messages.join('; ');
+                    } else if (typeof data.detail === 'string') {
+                      errorMessage = data.detail;
+                    } else {
+                      errorMessage = JSON.stringify(data.detail);
+                    }
+                  }
+                } catch (parseError) {
+                  // Если не удалось распарсить JSON, используем текст ответа
+                  const text = await response.text();
+                  errorMessage = `Ошибка сервера (${response.status}): ${text || response.statusText}`;
+                }
+                
+                throw new Error(errorMessage);
               }
 
               const data = await response.json();
@@ -318,22 +471,29 @@
               toggleDestinationFields();
               initTelegramUser();
             } catch (error) {
-              showResult("❌ Ошибка: " + error.message, true);
+              console.error("Ошибка при сохранении пассажира:", error);
+              const errorMsg = error.message || error.toString() || "Неизвестная ошибка";
+              showResult("❌ Ошибка: " + errorMsg, true);
             } finally {
               submitBtn.disabled = false;
               submitBtn.textContent = originalText;
             }
           }
 
-          form.onsubmit = function(e) {
+          // Привязываем обработчики событий
+          form.addEventListener("submit", function(e) {
             e.preventDefault();
+            e.stopPropagation();
             submitPassenger();
             return false;
-          };
+          });
           
-          submitBtn.onclick = function() {
+          submitBtn.addEventListener("click", function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            console.log("Кнопка нажата");
             submitPassenger();
-          };
+          });
           
           if (transportSelect) {
             transportSelect.addEventListener("change", toggleTransportFields);
@@ -344,6 +504,22 @@
           if (destinationSelect) {
             destinationSelect.addEventListener("change", toggleDestinationFields);
             toggleDestinationFields();
+          }
+          
+          // Добавляем обработчики для file inputs
+          const passportFilesInput = document.getElementById("passport_files");
+          const ticketFilesInput = document.getElementById("ticket_files");
+          
+          if (passportFilesInput) {
+            passportFilesInput.addEventListener("change", function() {
+              updateFileList("passport_files", "passport_files_list");
+            });
+          }
+          
+          if (ticketFilesInput) {
+            ticketFilesInput.addEventListener("change", function() {
+              updateFileList("ticket_files", "ticket_files_list");
+            });
           }
           
           initTelegramUser();

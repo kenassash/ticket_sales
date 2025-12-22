@@ -11,7 +11,7 @@ from app.db.enums import TransportType
 class PassengerCreate(BaseModel):
     """Schema for creating passengers from the Mini App."""
 
-    last_name: str = Field(..., min_length=1, max_length=64)
+    last_name: Optional[str] = Field(default=None, max_length=64)
     first_name: str = Field(..., min_length=1, max_length=64)
     patronymic: Optional[str] = Field(default=None, max_length=64)
 

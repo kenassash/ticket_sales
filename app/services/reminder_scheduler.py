@@ -83,9 +83,7 @@ async def send_reminder_notification(
         bot = create_bot_instance(bot_token)
         
         # Формируем сообщение с напоминанием
-        full_name_parts = [passenger.last_name, passenger.first_name]
-        if passenger.patronymic:
-            full_name_parts.append(passenger.patronymic)
+        full_name_parts = [part for part in [passenger.last_name, passenger.first_name, passenger.patronymic] if part]
         full_name = " ".join(full_name_parts)
         
         transport_info = ""
@@ -104,11 +102,11 @@ async def send_reminder_notification(
         # Определяем текст напоминания в зависимости от типа
         reminder_text = ""
         if reminder_type == "3_days":
-            reminder_text = "⏰ <b>Напоминание: до прибытия 3 суток</b>"
+            reminder_text = "⏰ <b>Напоминание: до прибытия 3 суток</b> (время Якутск)"
         elif reminder_type == "1_day":
-            reminder_text = "⏰ <b>Напоминание: до прибытия 1 сутки</b>"
+            reminder_text = "⏰ <b>Напоминание: до прибытия 1 сутки</b> (время Якутск)"
         elif reminder_type == "1_hour":
-            reminder_text = "⏰ <b>Напоминание: до прибытия 1 час</b>"
+            reminder_text = "⏰ <b>Напоминание: до прибытия 1 час</b> (время Якутск)"
         
         # Формируем дополнительные поля
         additional_info = []
@@ -116,8 +114,7 @@ async def send_reminder_notification(
             additional_info.append(f"📞 <b>Телефон:</b> {passenger.phone_number}")
         if passenger.people_count and passenger.people_count > 1:
             additional_info.append(f"👥 <b>Количество человек:</b> {passenger.people_count}")
-        if passenger.coordinator:
-            additional_info.append(f"👨‍💼 <b>Координатор:</b> {passenger.coordinator.value}")
+        # Координатор скрыт для встречающих
         if passenger.destination:
             destination_str = passenger.destination.value
             if passenger.destination_detail:

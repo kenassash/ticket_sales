@@ -302,16 +302,18 @@
         "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
         "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
       ];
-      // Даты, доступные к выбору (сегодня и +7 дней)
+      // Даты, доступные к выбору (последние 7 дней и следующие 7 дней)
       const today = new Date();
       today.setHours(0, 0, 0, 0);
+      const minDate = new Date(today);
+      minDate.setDate(minDate.getDate() - 7);
       const maxDate = new Date(today);
       maxDate.setDate(maxDate.getDate() + 7);
 
       function isWithinAllowedRange(dateStr) {
         const d = new Date(dateStr);
         d.setHours(0, 0, 0, 0);
-        return d >= today && d <= maxDate;
+        return d >= minDate && d <= maxDate;
       }
 
       function showResult(message, isError = false) {
@@ -420,7 +422,7 @@
 
       function selectDate(dateStr) {
         if (!isWithinAllowedRange(dateStr)) {
-          showResult("Доступны даты только в течение 7 дней от сегодня", true);
+          showResult("Доступны даты от 7 дней назад до 7 дней вперед", true);
           return;
         }
         selectedDate = dateStr;

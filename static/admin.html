@@ -512,7 +512,11 @@
           return;
         }
 
-        const url = `/api/admin/stats?telegram_id=${user.id}`;
+        // Получаем выбранный период
+        const periodSelect = document.getElementById("statsPeriod");
+        const period = periodSelect ? periodSelect.value : "all";
+
+        const url = `/api/admin/statistics?telegram_id=${user.id}&period=${period}`;
 
         try {
           const response = await fetch(url);
@@ -523,48 +527,53 @@
 
           const stats = await response.json();
           
-          const destBlock = (stats.destinations || []).map(d => `
-            <div class="stat-card">
-              <div class="stat-value">${d.count} / ${d.people}</div>
-              <div class="stat-label">${d.destination || 'Без места'}</div>
-            </div>
-          `).join("");
+          // Общая статистика по пассажирам
+          const passengersStats = stats.passengers || {};
+          const totalCount = passengersStats.total || 0;
+          const metCount = passengersStats.met || 0;
+          const notMetCount = passengersStats.not_met || 0;
+          const planeCount = passengersStats.by_transport?.plane || 0;
+          const trainCount = passengersStats.by_transport?.train || 0;
 
-          const detailBlock = (stats.destination_details || []).map(d => `
-            <div class="stat-card">
-              <div class="stat-value">${d.count} / ${d.people}</div>
-              <div class="stat-label">${d.detail || '—'}</div>
-            </div>
-          `).join("");
-
-          const managersBlock = (stats.managers || []).map(m => `
+          // Статистика по менеджерам
+          const managersBlock = (stats.managers_stats || []).map(m => `
             <div style="background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); display: flex; justify-content: space-between; align-items: center;">
               <div>
-                <div style="font-weight: 600; font-size: 16px; color: #222; margin-bottom: 4px;">${m.manager || 'без логина'}</div>
+                <div style="font-weight: 600; font-size: 16px; color: #222; margin-bottom: 4px;">${m.username || 'без логина'}</div>
               </div>
-              <div style="font-size: 14px; color: #6b728e;">${m.count} записей / ${m.people} чел.</div>
-            </div>
-          `).join("");
-
-          const coordinatorsBlock = (stats.coordinators || []).map(c => `
-            <div style="background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1); display: flex; justify-content: space-between; align-items: center;">
-              <div style="font-weight: 600; font-size: 16px; color: #222;">${c.coordinator || '—'}</div>
-              <div style="font-size: 14px; color: #6b728e;">${c.count} записей / ${c.people} чел.</div>
+              <div style="font-size: 14px; color: #6b728e;">${m.count} записей</div>
             </div>
           `).join("");
 
           document.getElementById("statsContent").innerHTML = `
-            <div class="stats-grid">
-              ${destBlock}
-              ${detailBlock}
+            <div style="background: #fff; border-radius: 12px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);">
+              <h3 style="margin-bottom: 12px; color:#222;">Общая статистика</h3>
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px;">
+                <div class="stat-card">
+                  <div class="stat-value">${totalCount}</div>
+                  <div class="stat-label">Всего пассажиров</div>
+                </div>
+                <div class="stat-card">
+                  <div class="stat-value">${metCount}</div>
+                  <div class="stat-label">Встречено</div>
+                </div>
+                <div class="stat-card">
+                  <div class="stat-value">${notMetCount}</div>
+                  <div class="stat-label">Не встречено</div>
+                </div>
+                <div class="stat-card">
+                  <div class="stat-value">${planeCount}</div>
+                  <div class="stat-label">Самолёт</div>
+                </div>
+                <div class="stat-card">
+                  <div class="stat-value">${trainCount}</div>
+                  <div class="stat-label">Поезд</div>
+                </div>
+              </div>
             </div>
             <div style="margin-top:24px;">
               <h3 style="margin-bottom: 12px; color:#222;">По менеджерам</h3>
               <div style="display:grid; gap:12px;">${managersBlock || '<div class="empty-state">Нет данных</div>'}</div>
-            </div>
-            <div style="margin-top:24px;">
-              <h3 style="margin-bottom: 12px; color:#222;">По координаторам</h3>
-              <div style="display:grid; gap:12px;">${coordinatorsBlock || '<div class="empty-state">Нет данных</div>'}</div>
             </div>
           `;
         } catch (error) {
@@ -763,8 +772,20 @@
         try {
           const response = await fetch(url);
           if (!response.ok) {
-            const data = await response.json();
-            throw new Error(data.detail || "Не удалось загрузить пассажиров");
+            let errorMessage = "Не удалось загрузить пассажиров";
+            try {
+              const contentType = response.headers.get("content-type");
+              if (contentType && contentType.includes("application/json")) {
+                const data = await response.json();
+                errorMessage = data.detail || errorMessage;
+              } else {
+                const text = await response.text();
+                errorMessage = `Ошибка ${response.status}: ${text.substring(0, 100)}`;
+              }
+            } catch (e) {
+              errorMessage = `Ошибка ${response.status}: ${response.statusText}`;
+            }
+            throw new Error(errorMessage);
           }
 
           const data = await response.json();

@@ -304,6 +304,7 @@
             <label class="edit-form-label">Билет(ы) (любые файлы)</label>
             <input type="file" id="editTicketFiles" class="edit-form-input" multiple />
             <small style="color: #6b728e; font-size: 12px;">Можно прикрепить несколько файлов любого типа. Оставьте пустым, если не нужно менять билеты</small>
+            <div id="editTicketFilesSelectedList" style="margin-top: 8px;"></div>
           </div>
           <div class="edit-form-group">
             <label class="edit-form-label">Текущие билеты</label>
@@ -356,6 +357,7 @@
             <label class="edit-form-label">Фото паспортов (любые файлы)</label>
             <input type="file" id="editPassportFiles" class="edit-form-input" multiple />
             <small style="color: #6b728e; font-size: 12px;">Можно прикрепить несколько файлов любого типа. Оставьте пустым, если не нужно менять фото паспортов</small>
+            <div id="editPassportFilesSelectedList" style="margin-top: 8px;"></div>
           </div>
           <div class="edit-form-group">
             <label class="edit-form-label">Текущие фото паспортов</label>
@@ -381,6 +383,9 @@
       let allPassengers = [];
       let selectedDate = null;
       let currentEditPassengerId = null;
+      let currentTicketFiles = [];
+      let currentPassportPhotos = [];
+      let currentPassengerData = null;
 
       const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
       const months = [
@@ -600,32 +605,28 @@
             document.getElementById("editDestinationDetailUdalyanchi").value = passenger.destination_detail || "";
           }
 
-          // Отображаем билеты
-          const ticketFilesDiv = document.getElementById("editTicketFilesList");
-          if (passenger.ticket_files && passenger.ticket_files.length > 0) {
-            ticketFilesDiv.innerHTML = passenger.ticket_files.map((url, idx) => 
-              `<div style="margin-bottom: 8px;">
-                <a href="${url}" target="_blank" style="color: #5b7cfa; text-decoration: none;">📄 Билет ${idx + 1}</a>
-              </div>`
-            ).join("");
-          } else {
-            ticketFilesDiv.innerHTML = '<span style="color: #6b728e; font-size: 12px;">Нет билетов</span>';
-          }
+          // Сохраняем данные пассажира и текущие файлы в переменные
+          currentPassengerData = passenger;
+          currentTicketFiles = passenger.ticket_files || [];
+          currentPassportPhotos = passenger.passport_photos || [];
 
-          // Отображаем фото паспортов
-          const passportPhotosDiv = document.getElementById("editPassportPhotos");
-          if (passenger.passport_photos && passenger.passport_photos.length > 0) {
-            passportPhotosDiv.innerHTML = passenger.passport_photos.map((url, idx) => 
-              `<div style="margin-bottom: 8px;">
-                <a href="${url}" target="_blank" style="color: #5b7cfa; text-decoration: none;">📷 Фото паспорта ${idx + 1}</a>
-              </div>`
-            ).join("");
-          } else {
-            passportPhotosDiv.innerHTML = '<span style="color: #6b728e; font-size: 12px;">Нет фото паспортов</span>';
-          }
+          // Отображаем билеты с кнопками удаления
+          updateCurrentFilesDisplay();
 
           toggleEditTransportFields();
           toggleEditDestinationFields();
+          
+          // Очищаем списки выбранных файлов при открытии модального окна
+          document.getElementById("editTicketFilesSelectedList").innerHTML = "";
+          document.getElementById("editPassportFilesSelectedList").innerHTML = "";
+          
+          // Очищаем поля выбора файлов
+          document.getElementById("editTicketFiles").value = "";
+          document.getElementById("editPassportFiles").value = "";
+          
+          // Инициализируем обработчики файлов
+          initFileInputs();
+          
           document.getElementById("editPassengerModal").classList.add("active");
         } catch (error) {
           showResult(`❌ Ошибка: ${error.message}`, true);
@@ -691,7 +692,14 @@
             if (destinationDetail) formData.append("destination_detail", destinationDetail);
           }
 
-          // Обрабатываем множественные файлы билетов
+          // Отправляем обновленные списки текущих файлов (после удаления)
+          const originalTicketFiles = currentPassengerData?.ticket_files || [];
+          const originalPassportPhotos = currentPassengerData?.passport_photos || [];
+          
+          // Всегда отправляем текущие списки файлов, чтобы гарантировать синхронизацию
+          formData.append("current_ticket_files", JSON.stringify(currentTicketFiles));
+          
+          // Добавляем новые выбранные файлы билетов
           const ticketFilesInput = document.getElementById("editTicketFiles");
           if (ticketFilesInput && ticketFilesInput.files) {
             for (let i = 0; i < ticketFilesInput.files.length; i++) {
@@ -699,6 +707,9 @@
             }
           }
 
+          // Всегда отправляем текущие списки паспортов
+          formData.append("current_passport_photos", JSON.stringify(currentPassportPhotos));
+          
           // Обрабатываем множественные файлы паспортов
           const passportFilesInput = document.getElementById("editPassportFiles");
           if (passportFilesInput && passportFilesInput.files) {
@@ -794,10 +805,183 @@
       renderCalendar();
       
       // Загружаем список при загрузке страницы
+      
+      // Функция для извлечения читаемого имени файла из URL
+      function getReadableFileName(url, defaultName) {
+        const fullFileName = url.split('/').pop() || defaultName;
+        
+        // Пытаемся извлечь оригинальное имя из формата: ticket_<timestamp>_<original_name> или passport_<timestamp>_<original_name>
+        const parts = fullFileName.split('_');
+        if (parts.length >= 3) {
+          // Берем все части после timestamp (индекс 2 и далее)
+          const originalName = parts.slice(2).join('_');
+          // Убираем дублирующиеся расширения (например, .pdf.pdf -> .pdf)
+          const cleanName = originalName.replace(/\.(\w+)(\.\1)+$/i, '.$1');
+          return cleanName;
+        }
+        
+        // Если формат не распознан, возвращаем имя файла как есть
+        return fullFileName;
+      }
+      
+      // Функция для обрезки длинных названий
+      function truncateFileName(fileName, maxLength = 40) {
+        if (fileName.length <= maxLength) {
+          return fileName;
+        }
+        const ext = fileName.substring(fileName.lastIndexOf('.'));
+        const nameWithoutExt = fileName.substring(0, fileName.lastIndexOf('.'));
+        const truncated = nameWithoutExt.substring(0, maxLength - ext.length - 3) + '...' + ext;
+        return truncated;
+      }
+      
+      // Функции для работы с выбранными файлами
+      function updateFileList(inputId, listId) {
+        const input = document.getElementById(inputId);
+        const listContainer = document.getElementById(listId);
+        if (!input || !listContainer) return;
+
+        const files = Array.from(input.files || []);
+        
+        if (files.length === 0) {
+          listContainer.innerHTML = "";
+          return;
+        }
+
+        // Очищаем контейнер
+        listContainer.innerHTML = "";
+
+        // Создаем элементы для каждого файла
+        files.forEach((file) => {
+          const fileSize = (file.size / 1024).toFixed(1);
+          const fileKey = `${file.name}_${file.size}`;
+          const displayName = truncateFileName(file.name, 30);
+          
+          const fileDiv = document.createElement("div");
+          fileDiv.style.cssText = "display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; margin-bottom: 6px; background: #f6f7fb; border-radius: 8px; font-size: 14px;";
+          
+          const fileNameSpan = document.createElement("span");
+          fileNameSpan.style.cssText = "flex: 1; color: #222; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px;";
+          fileNameSpan.textContent = `📄 ${displayName} (${fileSize} KB)`;
+          fileNameSpan.title = file.name; // Полное имя в подсказке
+          
+          const removeBtn = document.createElement("button");
+          removeBtn.type = "button";
+          removeBtn.style.cssText = "background: #ef4444; color: white; border: none; border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 12px; font-weight: 600; flex-shrink: 0;";
+          removeBtn.textContent = "✕ Удалить";
+          removeBtn.onclick = function() {
+            removeFile(inputId, fileKey);
+          };
+          
+          fileDiv.appendChild(fileNameSpan);
+          fileDiv.appendChild(removeBtn);
+          listContainer.appendChild(fileDiv);
+        });
+      }
+
+      function removeFile(inputId, fileKeyToRemove) {
+        const input = document.getElementById(inputId);
+        if (!input) return;
+
+        const files = Array.from(input.files || []);
+
+        // Создаем новый DataTransfer для обновления файлов
+        const dataTransfer = new DataTransfer();
+        files.forEach((file) => {
+          const fileKey = `${file.name}_${file.size}`;
+          if (fileKey !== fileKeyToRemove) {
+            dataTransfer.items.add(file);
+          }
+        });
+
+        // Обновляем файлы в input
+        input.files = dataTransfer.files;
+
+        // Обновляем отображение списка
+        const listId = inputId === 'editTicketFiles' ? 'editTicketFilesSelectedList' : 'editPassportFilesSelectedList';
+        updateFileList(inputId, listId);
+      }
+
+      // Функция для обновления отображения текущих файлов
+      function updateCurrentFilesDisplay() {
+        const ticketFilesDiv = document.getElementById("editTicketFilesList");
+        const passportPhotosDiv = document.getElementById("editPassportPhotos");
+        
+        if (currentTicketFiles && currentTicketFiles.length > 0) {
+          ticketFilesDiv.innerHTML = currentTicketFiles.map((url, idx) => {
+            const readableName = getReadableFileName(url, `Билет ${idx + 1}`);
+            const displayName = truncateFileName(readableName, 35);
+            return `
+              <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; margin-bottom: 6px; background: #f6f7fb; border-radius: 8px; font-size: 14px;">
+                <a href="${url}" target="_blank" style="color: #5b7cfa; text-decoration: none; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px;" title="${readableName}">📄 ${displayName}</a>
+                <button type="button" onclick="removeCurrentFile('ticket', ${idx})" style="background: #ef4444; color: white; border: none; border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 12px; font-weight: 600; flex-shrink: 0;">✕ Удалить</button>
+              </div>
+            `;
+          }).join("");
+        } else {
+          ticketFilesDiv.innerHTML = '<span style="color: #6b728e; font-size: 12px;">Нет билетов</span>';
+        }
+
+        if (currentPassportPhotos && currentPassportPhotos.length > 0) {
+          passportPhotosDiv.innerHTML = currentPassportPhotos.map((url, idx) => {
+            const readableName = getReadableFileName(url, `Фото паспорта ${idx + 1}`);
+            const displayName = truncateFileName(readableName, 35);
+            return `
+              <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; margin-bottom: 6px; background: #f6f7fb; border-radius: 8px; font-size: 14px;">
+                <a href="${url}" target="_blank" style="color: #5b7cfa; text-decoration: none; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 8px;" title="${readableName}">📷 ${displayName}</a>
+                <button type="button" onclick="removeCurrentFile('passport', ${idx})" style="background: #ef4444; color: white; border: none; border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 12px; font-weight: 600; flex-shrink: 0;">✕ Удалить</button>
+              </div>
+            `;
+          }).join("");
+        } else {
+          passportPhotosDiv.innerHTML = '<span style="color: #6b728e; font-size: 12px;">Нет фото паспортов</span>';
+        }
+      }
+
+      // Функция для удаления текущего файла
+      window.removeCurrentFile = function(type, index) {
+        if (type === 'ticket') {
+          currentTicketFiles.splice(index, 1);
+        } else if (type === 'passport') {
+          currentPassportPhotos.splice(index, 1);
+        }
+        updateCurrentFilesDisplay();
+      };
+
+      // Привязываем обработчики для file inputs при открытии модального окна
+      function initFileInputs() {
+        const ticketFilesInput = document.getElementById("editTicketFiles");
+        const passportFilesInput = document.getElementById("editPassportFiles");
+        
+        if (ticketFilesInput) {
+          // Удаляем старые обработчики, если они есть
+          ticketFilesInput.removeEventListener("change", ticketFilesInput._changeHandler);
+          // Создаем новый обработчик
+          ticketFilesInput._changeHandler = function() {
+            updateFileList("editTicketFiles", "editTicketFilesSelectedList");
+          };
+          ticketFilesInput.addEventListener("change", ticketFilesInput._changeHandler);
+        }
+        
+        if (passportFilesInput) {
+          // Удаляем старые обработчики, если они есть
+          passportFilesInput.removeEventListener("change", passportFilesInput._changeHandler);
+          // Создаем новый обработчик
+          passportFilesInput._changeHandler = function() {
+            updateFileList("editPassportFiles", "editPassportFilesSelectedList");
+          };
+          passportFilesInput.addEventListener("change", passportFilesInput._changeHandler);
+        }
+      }
+
       if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", loadPassengers);
+        document.addEventListener("DOMContentLoaded", function() {
+          loadPassengers();
+          initFileInputs();
+        });
       } else {
         loadPassengers();
+        initFileInputs();
       }
     </script>
   </body>

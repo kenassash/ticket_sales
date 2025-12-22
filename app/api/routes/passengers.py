@@ -1,5 +1,6 @@
 """Passengers API routes."""
 
+import json
 import logging
 import os
 import tempfile
@@ -20,7 +21,11 @@ from app.db.enums import Coordinator, Destination, DestinationDetail, TransportT
 from app.db.models import Passenger, User
 from app.db.session import SessionPool
 from app.schemas.passenger import PassengerCreate, PassengerUpdate
-from app.services.telegram_notifications import notify_greeters_about_passenger, notify_greeters_about_passenger_update
+from app.services.telegram_notifications import (
+    # notify_greeters_about_passenger,  # Отключено: встречающие не получают уведомления о новых пассажирах
+    notify_greeters_about_passenger_update,
+    notify_managers_and_admins_about_new_passenger,
+)
 from aiogram.types import FSInputFile
 
 logger = logging.getLogger(__name__)
@@ -144,7 +149,7 @@ async def _save_passport_file(upload: UploadFile, passenger_dir: Path) -> str:
 async def create_passenger(
     request: Request,
     background_tasks: BackgroundTasks,
-    last_name: str = Form(...),
+    last_name: Optional[str] = Form(None),
     first_name: str = Form(...),
     patronymic: Optional[str] = Form(None),
     phone_number: Optional[str] = Form(None),
@@ -249,20 +254,18 @@ async def create_passenger(
     try:
         form_data = await request.form()
         ticket_files_raw = form_data.getlist("ticket_files")
-        logger.info(f"Found {len(ticket_files_raw)} items with name 'ticket_files' in form data")
         
         for item in ticket_files_raw:
             if hasattr(item, 'filename') and item.filename:
                 try:
                     ticket_url = await _save_ticket_file(item, passenger_dir)
                     ticket_files_urls.append(ticket_url)
-                    logger.info(f"Saved ticket file: {ticket_url}")
+                    logger.debug(f"Saved ticket file: {ticket_url}")
                 except Exception as e:
                     logger.error(f"Failed to save ticket file {item.filename}: {e}", exc_info=True)
     except Exception as e:
         logger.error(f"Error processing ticket files: {e}", exc_info=True)
     
-    logger.info(f"Total ticket files saved: {len(ticket_files_urls)}")
 
     # Получаем и сохраняем все файлы паспорта
     passport_photos_urls = []
@@ -273,7 +276,6 @@ async def create_passenger(
         # В FastAPI/Starlette файлы приходят через form_data как UploadFile объекты
         # Получаем все значения с именем "passport_files"
         passport_files_raw = form_data.getlist("passport_files")
-        logger.info(f"Found {len(passport_files_raw)} items with name 'passport_files' in form data")
         
         for item in passport_files_raw:
             # Проверяем, является ли это UploadFile
@@ -283,14 +285,13 @@ async def create_passenger(
                     # Используем item напрямую как UploadFile
                     passport_url = await _save_passport_file(item, passenger_dir)
                     passport_photos_urls.append(passport_url)
-                    logger.info(f"Saved passport file: {passport_url}")
+                    logger.debug(f"Saved passport file: {passport_url}")
                 except Exception as e:
                     logger.error(f"Failed to save passport file {item.filename}: {e}", exc_info=True)
     except Exception as e:
         logger.error(f"Error processing passport files: {e}", exc_info=True)
         # Не прерываем выполнение, если файлы не удалось обработать
     
-    logger.info(f"Total passport photos saved: {len(passport_photos_urls)}")
 
     # Обновляем пути к файлам в БД
     passenger.ticket_files = ticket_files_urls if ticket_files_urls else None
@@ -299,6 +300,26 @@ async def create_passenger(
     await session.refresh(passenger)
 
     # Отправляем уведомления всем встречающим в фоне
+    # ОТКЛЮЧЕНО: встречающие не получают уведомления о новых пассажирах
+    # try:
+    #     # Получаем токен бота из конфигурации
+    #     from app.db.config.env.telegram import TelegramConfig
+    #     from app.api.deps import _session_pool
+    #     from app.services.reminder_scheduler import schedule_passenger_reminders
+    #     
+    #     telegram_config = TelegramConfig()
+    #     bot_token = telegram_config.bot_token.get_secret_value()
+    #     
+    #     # Добавляем задачу в фон (не блокируем ответ)
+    #     background_tasks.add_task(
+    #         notify_greeters_about_passenger,
+    #         passenger_id=passenger.id,
+    #         manager_telegram_id=manager.telegram_id,
+    #         bot_token=bot_token,
+    #         session_pool=_session_pool,
+    #     )
+    
+    # Отправляем уведомления менеджерам и администраторам
     try:
         # Получаем токен бота из конфигурации
         from app.db.config.env.telegram import TelegramConfig
@@ -308,11 +329,10 @@ async def create_passenger(
         telegram_config = TelegramConfig()
         bot_token = telegram_config.bot_token.get_secret_value()
         
-        # Добавляем задачу в фон (не блокируем ответ)
+        # Отправляем уведомления менеджерам и администраторам
         background_tasks.add_task(
-            notify_greeters_about_passenger,
+            notify_managers_and_admins_about_new_passenger,
             passenger_id=passenger.id,
-            manager_telegram_id=manager.telegram_id,
             bot_token=bot_token,
             session_pool=_session_pool,
         )
@@ -374,9 +394,7 @@ async def get_passengers_for_manager(
     passengers_data = []
     for passenger in passengers:
         # Формируем ФИО
-        full_name_parts = [passenger.last_name, passenger.first_name]
-        if passenger.patronymic:
-            full_name_parts.append(passenger.patronymic)
+        full_name_parts = [part for part in [passenger.last_name, passenger.first_name, passenger.patronymic] if part]
         full_name = " ".join(full_name_parts)
         
         # Формируем информацию о транспорте
@@ -426,7 +444,9 @@ async def get_passengers_for_greeter(
     telegram_id: int,
     session: AsyncSession = Depends(get_async_session),
 ) -> list[dict]:
-    """Get list of passengers that haven't been met yet for greeter."""
+    """Get list of passengers for greeter (last 7 days and next 7 days)."""
+    from datetime import date, timedelta
+    
     # Проверяем, что пользователь существует и является встречающим
     user = await session.scalar(
         select(User).where(User.telegram_id == telegram_id)
@@ -440,13 +460,21 @@ async def get_passengers_for_greeter(
             detail="Only greeters can access this endpoint"
         )
     
-    # Получаем всех не встреченных пассажиров, отсортированных по дате прибытия
+    # Вычисляем диапазон дат: последние 7 дней и следующие 7 дней
+    today = date.today()
+    start_date = today - timedelta(days=7)
+    end_date = today + timedelta(days=7)
+    
+    # Получаем всех пассажиров в этом диапазоне (включая встреченных), отсортированных по дате прибытия
     result = await session.execute(
         select(Passenger)
         .options(
             selectinload(Passenger.manager),
         )
-        .where(Passenger.is_met == False)  # noqa: E712
+        .where(
+            Passenger.arrival_date >= start_date,
+            Passenger.arrival_date <= end_date,
+        )
         .order_by(Passenger.arrival_date, Passenger.arrival_time)
     )
     passengers = result.scalars().all()
@@ -455,9 +483,7 @@ async def get_passengers_for_greeter(
     passengers_data = []
     for passenger in passengers:
         # Формируем ФИО
-        full_name_parts = [passenger.last_name, passenger.first_name]
-        if passenger.patronymic:
-            full_name_parts.append(passenger.patronymic)
+        full_name_parts = [part for part in [passenger.last_name, passenger.first_name, passenger.patronymic] if part]
         full_name = " ".join(full_name_parts)
         
         # Формируем информацию о транспорте
@@ -520,12 +546,11 @@ async def send_greeter_summary(
     if user.role != UserRole.GREETER:
         raise HTTPException(status_code=403, detail="Only greeters can request summary")
 
-    # Получаем пассажиров на выбранную дату (не встреченные)
+    # Получаем всех пассажиров на выбранную дату (включая встреченных, для просмотра истории)
     result = await session.execute(
         select(Passenger)
         .where(
             Passenger.arrival_date == payload.date,
-            Passenger.is_met == False,  # noqa: E712
         )
         .order_by(Passenger.arrival_time)
     )
@@ -711,9 +736,7 @@ async def get_passenger(
         )
     
     # Формируем ФИО
-    full_name_parts = [passenger.last_name, passenger.first_name]
-    if passenger.patronymic:
-        full_name_parts.append(passenger.patronymic)
+    full_name_parts = [part for part in [passenger.last_name, passenger.first_name, passenger.patronymic] if part]
     full_name = " ".join(full_name_parts)
     
     # Формируем информацию о транспорте
@@ -908,52 +931,84 @@ async def update_passenger(
     form_data = await request.form()
     ticket_files_raw = form_data.getlist("ticket_files")
     passport_files_raw = form_data.getlist("passport_files")
-    logger.info(f"Received {len(ticket_files_raw)} items with name 'ticket_files' and {len(passport_files_raw)} items with name 'passport_files' in form data for passenger {passenger_id}")
+    
+    # Проверяем, переданы ли обновленные списки URL (после удаления файлов на клиенте)
+    current_ticket_files_json = form_data.get("current_ticket_files")
+    current_passport_photos_json = form_data.get("current_passport_photos")
+    
     
     passenger_dir = UPLOAD_DIR / f"passenger_{passenger.id}"
     passenger_dir.mkdir(parents=True, exist_ok=True)
     
-    # Обновляем билеты, если переданы новые файлы
-    if ticket_files_raw:
-        # Сохраняем существующие билеты
+    # Обновляем билеты
+    if current_ticket_files_json:
+        # Если передан обновленный список URL (после удаления), используем его
+        try:
+            ticket_files_urls = json.loads(current_ticket_files_json)
+        except Exception as e:
+            logger.error(f"Failed to parse current_ticket_files JSON: {e}")
+            # Fallback: используем существующие файлы
+            ticket_files_urls = list(passenger.ticket_files) if passenger.ticket_files else []
+    elif ticket_files_raw:
+        # Если переданы новые файлы, добавляем к существующим
         if passenger.ticket_files:
             ticket_files_urls = list(passenger.ticket_files) if isinstance(passenger.ticket_files, list) else []
         else:
             ticket_files_urls = []
-        logger.info(f"Existing ticket files: {len(ticket_files_urls)}, values: {ticket_files_urls}")
-        
+    else:
+        # Если ничего не передано, оставляем существующие
+        ticket_files_urls = list(passenger.ticket_files) if passenger.ticket_files else []
+    
+    # Добавляем новые файлы билетов к обновленному списку, если они переданы
+    if ticket_files_raw:
         for item in ticket_files_raw:
             if hasattr(item, 'filename') and item.filename:
                 try:
                     ticket_url = await _save_ticket_file(item, passenger_dir)
                     ticket_files_urls.append(ticket_url)
-                    logger.info(f"Saved ticket file: {ticket_url}")
+                    logger.debug(f"Saved new ticket file: {ticket_url}")
                 except Exception as e:
                     logger.error(f"Failed to save ticket file {item.filename}: {e}", exc_info=True)
-        
-        logger.info(f"Total ticket files after update: {len(ticket_files_urls)}, values: {ticket_files_urls}")
+        changed = True
+    
+    # Обновляем список билетов, если были изменения (передан обновленный список или новые файлы)
+    if current_ticket_files_json or ticket_files_raw:
         passenger.ticket_files = ticket_files_urls if ticket_files_urls else None
         changed = True
     
-    # Обновляем фото паспортов, если переданы новые файлы
-    if passport_files_raw:
-        # Сохраняем существующие фото паспортов
+    # Обновляем фото паспортов
+    if current_passport_photos_json:
+        # Если передан обновленный список URL (после удаления), используем его
+        try:
+            passport_photos_urls = json.loads(current_passport_photos_json)
+        except Exception as e:
+            logger.error(f"Failed to parse current_passport_photos JSON: {e}")
+            # Fallback: используем существующие файлы
+            passport_photos_urls = list(passenger.passport_photos) if passenger.passport_photos else []
+    elif passport_files_raw:
+        # Если переданы новые файлы, добавляем к существующим
         if passenger.passport_photos:
             passport_photos_urls = list(passenger.passport_photos) if isinstance(passenger.passport_photos, list) else []
         else:
             passport_photos_urls = []
-        logger.info(f"Existing passport photos: {len(passport_photos_urls)}, values: {passport_photos_urls}")
-        
+    else:
+        # Если ничего не передано, оставляем существующие
+        passport_photos_urls = list(passenger.passport_photos) if passenger.passport_photos else []
+    
+    # Добавляем новые файлы паспортов к обновленному списку, если они переданы
+    if passport_files_raw:
         for item in passport_files_raw:
             if hasattr(item, 'filename') and item.filename:
                 try:
                     passport_url = await _save_passport_file(item, passenger_dir)
                     passport_photos_urls.append(passport_url)
-                    logger.info(f"Saved passport file: {passport_url}")
+                    logger.debug(f"Saved new passport file: {passport_url}")
                 except Exception as e:
                     logger.error(f"Failed to save passport file {item.filename}: {e}", exc_info=True)
-        
-        logger.info(f"Total passport photos after update: {len(passport_photos_urls)}, values: {passport_photos_urls}")
+        changed = True
+    
+    # Обновляем список фото паспортов, если были изменения (передан обновленный список или новые файлы)
+    if current_passport_photos_json or passport_files_raw:
         passenger.passport_photos = passport_photos_urls if passport_photos_urls else None
         changed = True
     
@@ -962,9 +1017,6 @@ async def update_passenger(
     
     await session.commit()
     await session.refresh(passenger)
-    
-    # Логируем после коммита
-    logger.info(f"Passenger {passenger_id} ticket_files after commit and refresh: {passenger.ticket_files}")
     
     # Если изменились дата или время прибытия, или статус is_met, перепланируем напоминания
     if (passenger.arrival_date != old_arrival_date or 
@@ -1013,9 +1065,7 @@ async def update_passenger(
             logger.error(f"Failed to notify greeters about update: {e}", exc_info=True)
 
     # Формируем ФИО для ответа
-    full_name_parts = [passenger.last_name, passenger.first_name]
-    if passenger.patronymic:
-        full_name_parts.append(passenger.patronymic)
+    full_name_parts = [part for part in [passenger.last_name, passenger.first_name, passenger.patronymic] if part]
     full_name = " ".join(full_name_parts)
     
     return {

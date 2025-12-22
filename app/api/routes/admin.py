@@ -5,7 +5,7 @@ from datetime import date, datetime
 from typing import Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
-from sqlalchemy import func, select, or_
+from sqlalchemy import func, select, or_, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -318,10 +318,8 @@ async def list_all_passengers(
     # Загружаем связанные данные
     passengers_data = []
     for passenger in passengers:
-        full_name_parts = [passenger.last_name, passenger.first_name]
-        if passenger.patronymic:
-            full_name_parts.append(passenger.patronymic)
-        full_name = " ".join(full_name_parts)
+        full_name_parts = [part for part in [passenger.last_name, passenger.first_name, passenger.patronymic] if part]
+        full_name = " ".join(full_name_parts) if full_name_parts else "Не указано"
         
         transport_info = {}
         if passenger.transport_type == TransportType.PLANE:
@@ -397,50 +395,48 @@ async def get_statistics(
             start_date = today.replace(day=1)
             end_date = today
         elif period == "year":
-            # Год: текущий год (весь год, не только до сегодня)
+            # Год: текущий год до сегодня
             start_date = today.replace(month=1, day=1)
-            # Используем последний день года, а не сегодня
-            end_date = today.replace(month=12, day=31)
+            end_date = today
     
     # Базовые условия для фильтрации
-    conditions = []
+    from sqlalchemy import and_
+    date_conditions = []
     if start_date:
-        conditions.append(Passenger.arrival_date >= start_date)
+        date_conditions.append(Passenger.arrival_date >= start_date)
     if end_date:
-        conditions.append(Passenger.arrival_date <= end_date)
+        date_conditions.append(Passenger.arrival_date <= end_date)
+    
+    # Объединяем все условия даты в одно
+    date_filter = and_(*date_conditions) if date_conditions else None
     
     # Общее количество пассажиров
     total_query = select(func.count(Passenger.id))
-    if conditions:
-        for condition in conditions:
-            total_query = total_query.where(condition)
+    if date_filter is not None:
+        total_query = total_query.where(date_filter)
     total_count = await session.scalar(total_query) or 0
     
     # Встреченные
     met_query = select(func.count(Passenger.id)).where(Passenger.is_met == True)  # noqa: E712
-    if conditions:
-        for condition in conditions:
-            met_query = met_query.where(condition)
+    if date_filter is not None:
+        met_query = met_query.where(date_filter)
     met_count = await session.scalar(met_query) or 0
     
     # Не встреченные
     not_met_query = select(func.count(Passenger.id)).where(Passenger.is_met == False)  # noqa: E712
-    if conditions:
-        for condition in conditions:
-            not_met_query = not_met_query.where(condition)
+    if date_filter is not None:
+        not_met_query = not_met_query.where(date_filter)
     not_met_count = await session.scalar(not_met_query) or 0
     
     # По типам транспорта
     plane_query = select(func.count(Passenger.id)).where(Passenger.transport_type == TransportType.PLANE)
-    if conditions:
-        for condition in conditions:
-            plane_query = plane_query.where(condition)
+    if date_filter is not None:
+        plane_query = plane_query.where(date_filter)
     plane_count = await session.scalar(plane_query) or 0
     
     train_query = select(func.count(Passenger.id)).where(Passenger.transport_type == TransportType.TRAIN)
-    if conditions:
-        for condition in conditions:
-            train_query = train_query.where(condition)
+    if date_filter is not None:
+        train_query = train_query.where(date_filter)
     train_count = await session.scalar(train_query) or 0
     
     # Количество пользователей
@@ -454,29 +450,28 @@ async def get_statistics(
     
     # Статистика по менеджерам
     managers_stats = []
-    if conditions:
-        # Получаем всех менеджеров
-        managers_result = await session.execute(
-            select(User).where(User.role == UserRole.MANAGER)
+    # Получаем всех менеджеров
+    managers_result = await session.execute(
+        select(User).where(User.role == UserRole.MANAGER)
+    )
+    managers_list = managers_result.scalars().all()
+    
+    for manager in managers_list:
+        # Считаем пассажиров, созданных этим менеджером за период
+        manager_query = select(func.count(Passenger.id)).where(
+            Passenger.manager_id == manager.id
         )
-        managers_list = managers_result.scalars().all()
+        if date_filter is not None:
+            manager_query = manager_query.where(date_filter)
+        manager_count = await session.scalar(manager_query) or 0
         
-        for manager in managers_list:
-            # Считаем пассажиров, созданных этим менеджером за период
-            manager_query = select(func.count(Passenger.id)).where(
-                Passenger.manager_id == manager.id
-            )
-            for condition in conditions:
-                manager_query = manager_query.where(condition)
-            manager_count = await session.scalar(manager_query) or 0
-            
-            if manager_count > 0:
-                managers_stats.append({
-                    "id": manager.id,
-                    "username": manager.username or f"ID {manager.telegram_id}",
-                    "telegram_id": manager.telegram_id,
-                    "count": manager_count,
-                })
+        if manager_count > 0:
+            managers_stats.append({
+                "id": manager.id,
+                "username": manager.username or f"ID {manager.telegram_id}",
+                "telegram_id": manager.telegram_id,
+                "count": manager_count,
+            })
     
     return {
         "passengers": {
