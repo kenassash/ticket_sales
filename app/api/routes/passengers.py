@@ -175,7 +175,7 @@ async def create_passenger(
     )
     if manager is None:
         raise HTTPException(status_code=404, detail="Manager not found")
-    if manager.role not in (UserRole.MANAGER, UserRole.ADMIN, UserRole.OWNER):
+    if manager.role not in (UserRole.MANAGER, UserRole.SENIOR_MANAGER, UserRole.ADMIN, UserRole.OWNER):
         raise HTTPException(
             status_code=403,
             detail="Only managers, admins or owners can create passengers"
@@ -368,7 +368,7 @@ async def get_passengers_for_manager(
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     
-    if user.role not in (UserRole.MANAGER, UserRole.ADMIN, UserRole.OWNER):
+    if user.role not in (UserRole.MANAGER, UserRole.SENIOR_MANAGER, UserRole.ADMIN, UserRole.OWNER):
         raise HTTPException(
             status_code=403,
             detail="Only managers, admins and owners can access this endpoint"
@@ -383,7 +383,7 @@ async def get_passengers_for_manager(
         )
         .order_by(Passenger.arrival_date, Passenger.arrival_time)
     )
-    # Менеджер видит только своих пассажиров; админ/владелец – всех
+    # Обычный менеджер видит только своих пассажиров; старший менеджер/админ/владелец – всех
     if user.role == UserRole.MANAGER:
         query = query.where(Passenger.manager_id == user.id)
 
@@ -710,7 +710,7 @@ async def get_passenger(
         raise HTTPException(status_code=404, detail="User not found")
     
     # Проверяем права доступа
-    if user.role not in (UserRole.MANAGER, UserRole.ADMIN, UserRole.OWNER):
+    if user.role not in (UserRole.MANAGER, UserRole.SENIOR_MANAGER, UserRole.ADMIN, UserRole.OWNER):
         raise HTTPException(
             status_code=403,
             detail="Access denied. Manager, Admin or Owner role required."
@@ -728,7 +728,7 @@ async def get_passenger(
     if passenger is None:
         raise HTTPException(status_code=404, detail="Passenger not found")
     
-    # Менеджер может просматривать только своих пассажиров
+    # Обычный менеджер может просматривать только своих пассажиров; старший менеджер - всех
     if user.role == UserRole.MANAGER and passenger.manager_id != user.id:
         raise HTTPException(
             status_code=403,
@@ -820,7 +820,7 @@ async def update_passenger(
         raise HTTPException(status_code=404, detail="User not found")
     
     # Проверяем права доступа
-    if user.role not in (UserRole.MANAGER, UserRole.ADMIN, UserRole.OWNER):
+    if user.role not in (UserRole.MANAGER, UserRole.SENIOR_MANAGER, UserRole.ADMIN, UserRole.OWNER):
         raise HTTPException(
             status_code=403,
             detail="Access denied. Manager, Admin or Owner role required."
@@ -833,7 +833,7 @@ async def update_passenger(
     if passenger is None:
         raise HTTPException(status_code=404, detail="Passenger not found")
     
-    # Менеджер может изменять только своих пассажиров
+    # Обычный менеджер может изменять только своих пассажиров; старший менеджер - всех
     if user.role == UserRole.MANAGER and passenger.manager_id != user.id:
         raise HTTPException(
             status_code=403,

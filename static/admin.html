@@ -73,9 +73,26 @@
         display: flex;
         justify-content: space-between;
         align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
       }
       .user-info, .passenger-info {
         flex: 1;
+      }
+
+      /* Мобильная адаптация: карточки пользователей в столбик, чтобы телефон не уезжал */
+      @media (max-width: 600px) {
+        .user-card, .passenger-card {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+        .user-card select,
+        .user-card .delete-btn {
+          width: 100%;
+        }
+        .user-details {
+          display: block;
+        }
       }
       .user-name {
         font-weight: 600;
@@ -97,6 +114,11 @@
       }
       .role-guest { background: #f3f4f6; color: #4b5563; }
       .role-manager { background: #dbeafe; color: #1e40af; }
+      .role-senior_manager {
+        background: #dbeafe;
+        color: #1e40af;
+        border: 1px solid #1e40af;
+      }
       .role-greeter { background: #d1fae5; color: #065f46; }
       .role-admin { background: #fef3c7; color: #92400e; }
       .role-owner { background: #fce7f3; color: #9f1239; }
@@ -486,6 +508,7 @@
         const roles = {
           'guest': 'Гость',
           'manager': 'Менеджер',
+          'senior_manager': 'Старший менеджер',
           'greeter': 'Встречающий',
           'admin': 'Администратор',
           'owner': 'Владелец',
@@ -625,6 +648,7 @@
                 <select class="role-select" id="role-${u.id}" onchange="updateUserRole(${u.id}, this.value)">
                   <option value="guest" ${u.role === 'guest' ? 'selected' : ''}>Гость</option>
                   <option value="manager" ${u.role === 'manager' ? 'selected' : ''}>Менеджер</option>
+                  <option value="senior_manager" ${u.role === 'senior_manager' ? 'selected' : ''}>Старший менеджер</option>
                   <option value="greeter" ${u.role === 'greeter' ? 'selected' : ''}>Встречающий</option>
                   <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Администратор</option>
                   <option value="owner" ${u.role === 'owner' ? 'selected' : ''} ${u.role !== 'owner' ? 'disabled' : ''}>Владелец</option>
@@ -721,7 +745,7 @@
           if (!response.ok) return;
           
           const users = await response.json();
-          const managers = users.filter(u => u.role === 'manager');
+          const managers = users.filter(u => u.role === 'manager' || u.role === 'senior_manager');
           const select = document.getElementById("passengerManager");
           
           select.innerHTML = '<option value="">Все</option>' + 

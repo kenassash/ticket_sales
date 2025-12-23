@@ -98,6 +98,7 @@ async def cmd_start(
     role_names = {
         "guest": "Гость",
         "manager": "Менеджер",
+        "senior_manager": "Старший менеджер",
         "greeter": "Встречающий",
         "admin": "Администратор",
         "owner": "Владелец",

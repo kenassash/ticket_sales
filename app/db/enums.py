@@ -6,7 +6,8 @@ import enum
 class UserRole(str, enum.Enum):
     """User roles in the system."""
     GUEST = "guest"
-    MANAGER = "manager"
+    MANAGER = "manager"  # Обычный менеджер - видит только своих пассажиров
+    SENIOR_MANAGER = "senior_manager"  # Старший менеджер - видит всех пассажиров
     GREETER = "greeter"
     ADMIN = "admin"
     OWNER = "owner"

@@ -268,7 +268,7 @@ async def notify_managers_and_admins_about_new_passenger(
             # Получаем всех менеджеров и администраторов (исключая встречающих)
             users_result = await session.execute(
                 select(User).where(
-                    User.role.in_((UserRole.MANAGER, UserRole.ADMIN, UserRole.OWNER))
+                    User.role.in_((UserRole.MANAGER, UserRole.SENIOR_MANAGER, UserRole.ADMIN, UserRole.OWNER))
                 )
             )
             recipients = users_result.scalars().all()

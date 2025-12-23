@@ -442,17 +442,21 @@ async def get_statistics(
     # Количество пользователей
     users_count = await session.scalar(select(func.count(User.id))) or 0
     managers_count = await session.scalar(
-        select(func.count(User.id)).where(User.role == UserRole.MANAGER)
+        select(func.count(User.id)).where(
+            User.role.in_((UserRole.MANAGER, UserRole.SENIOR_MANAGER))
+        )
     ) or 0
     greeters_count = await session.scalar(
         select(func.count(User.id)).where(User.role == UserRole.GREETER)
     ) or 0
     
-    # Статистика по менеджерам
+    # Статистика по менеджерам (включая старших менеджеров)
     managers_stats = []
-    # Получаем всех менеджеров
+    # Получаем всех менеджеров (обычных и старших)
     managers_result = await session.execute(
-        select(User).where(User.role == UserRole.MANAGER)
+        select(User).where(
+            User.role.in_((UserRole.MANAGER, UserRole.SENIOR_MANAGER))
+        )
     )
     managers_list = managers_result.scalars().all()
     
