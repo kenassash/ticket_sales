@@ -6,6 +6,7 @@ from aiogram import Bot
 from aiogram.enums.parse_mode import ParseMode
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.db.enums import UserRole
 from app.db.models import Passenger, User
@@ -255,9 +256,11 @@ async def notify_managers_and_admins_about_new_passenger(
     """Send notification to all managers and admins about new passenger."""
     try:
         async with session_pool() as session:
-            # Получаем пассажира
+            # Получаем пассажира с загрузкой менеджера
             passenger_result = await session.execute(
-                select(Passenger).where(Passenger.id == passenger_id)
+                select(Passenger)
+                .options(selectinload(Passenger.manager))
+                .where(Passenger.id == passenger_id)
             )
             passenger = passenger_result.scalar_one_or_none()
             
@@ -280,6 +283,11 @@ async def notify_managers_and_admins_about_new_passenger(
         # Создаем экземпляр бота
         bot = create_bot_instance(bot_token)
         
+        # Получаем упоминание менеджера, который добавил туриста
+        manager_mention = ""
+        if passenger.manager and passenger.manager.username:
+            manager_mention = f"@{passenger.manager.username}"
+        
         # Формируем сообщение
         full_name_parts = [part for part in [passenger.last_name, passenger.first_name, passenger.patronymic] if part]
         full_name = " ".join(full_name_parts) if full_name_parts else "Не указано"
@@ -298,12 +306,20 @@ async def notify_managers_and_admins_about_new_passenger(
         arrival_time_str = passenger.arrival_time.strftime("%H:%M")
         
         message_parts = [
-            "🆕 <b>Новый турист</b>\n",
+            "🆕 <b>Новый турист</b>",
+        ]
+        
+        # Добавляем упоминание менеджера, если есть
+        if manager_mention:
+            message_parts.append(f"Добавил: {manager_mention}")
+        
+        message_parts.extend([
+            "",
             f"👤 <b>ФИО:</b> {full_name}",
             f"{transport_info}",
             f"📅 <b>Дата прибытия:</b> {arrival_date_str}",
             f"🕐 <b>Время прибытия:</b> {arrival_time_str}",
-        ]
+        ])
         
         if passenger.people_count:
             message_parts.append(f"👥 <b>Количество человек:</b> {passenger.people_count}")
